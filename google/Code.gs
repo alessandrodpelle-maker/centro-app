@@ -163,7 +163,7 @@ function scriviPersona_(d, pw) {
   n.nome = d.nome.replace(/^[=+@'-]+/, '') || '?'; n.ruolo = d.ruolo; if (d.centri) n.centri = d.centri; else if (!n.centri.length) n.centri = d.ruolo === 'lead' ? centri_().map(function (c) { return c.id }) : ['c1']; // i responsabili partono abilitati a tutti i centri, la segreteria può toglierli
   if (pw) { n.sale = casuale_(); n.impronta = impronta_(n.sale + pw); n.ver = String(Number(n.ver) + 1) }
   posto_(f, n.riga); f.getRange(n.riga, 1, 1, 8).setNumberFormat('@').setValues([[n.email, n.nome, n.ruolo, n.sale, n.impronta, n.uid, n.ver, n.centri.join(',')]]);
-  CacheService.getScriptCache().remove('persone'); return n;
+  SpreadsheetApp.flush(); CacheService.getScriptCache().remove('persone'); return n; // prima si scrive davvero, altrimenti un telefono che legge ora rimette in memoria la password vecchia
 }
 function nuovaSessione_(p) {
   var t = casuale_() + casuale_(), P = PropertiesService.getScriptProperties(), tutte = P.getProperties(), ora = Date.now();
@@ -200,7 +200,7 @@ function salvaPersona_(io, a) {
 }
 function togliPersona_(io, a) {
   soloSegreteria_(io); if (a.email === io.email) throw err_('self');
-  return conBlocco_(function () { var p = trova_(persone_(true), a.email); if (p) foglio_(PERSONE).deleteRow(p.riga); CacheService.getScriptCache().remove('persone'); return true });
+  return conBlocco_(function () { var p = trova_(persone_(true), a.email); if (p) foglio_(PERSONE).deleteRow(p.riga); SpreadsheetApp.flush(); CacheService.getScriptCache().remove('persone'); return true });
 }
 
 /** Solo la segreteria: cambia il nome di un centro o ne aggiunge uno. */
