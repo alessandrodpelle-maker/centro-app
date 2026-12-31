@@ -83,5 +83,6 @@ dialog{max-width:760px;height:auto;max-height:92%;margin:auto;border-radius:22px
 .sheet :focus-visible{outline-offset:-3px}.sheet input,.sheet select,.dc{scroll-margin-left:170px;scroll-margin-top:60px}.sheet .t{padding:6px 10px;max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sheet .dc{width:62px;min-width:62px;height:44px;text-align:center;font-weight:800;line-height:1.05;cursor:cell}.dc small{display:block;font-size:13px;font-weight:600;color:var(--mut)}.sheet .dc.on{box-shadow:inset 0 0 0 3px var(--go)}
 }
-.seg.th{gap:6px}.seg.th button{width:auto;flex:1;padding:0 12px}.seg.th [aria-pressed=true]{background:var(--go);color:var(--gotx)}
 @media(min-width:1000px){.sheet th:nth-child(2),.sheet td:nth-child(2){position:sticky;left:141px;background:var(--bg);z-index:1}.sheet th:nth-child(2){z-index:3;background:var(--soft)}.sheet .nw td{background:var(--soft)}.sheet input,.sheet select,.dc{scroll-margin-left:300px}}
+.top{display:flex;align-items:center;gap:8px;margin-top:-6px}.top .per{flex:1;min-height:44px}
+.tm{flex:none;width:44px;height:44px;padding:0;display:grid;place-items:center;border-radius:50%;margin-right:-8px}.tm svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.login .tm{margin:0 0 12px auto}

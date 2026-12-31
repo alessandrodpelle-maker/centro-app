@@ -1,4 +1,4 @@
-const V = 'centro-3', FILES = ['./', 'index.html', 'app.css', 'tema.js', 'app.js', 'store.js', 'demo.js', 'config.js', 'manifest.webmanifest', 'fredoka.woff2', 'nunito.woff2', 'icon-192.png', 'icon-512.png'];
+const V = 'centro-4', FILES = ['./', 'index.html', 'app.css', 'tema.js', 'app.js', 'store.js', 'demo.js', 'config.js', 'manifest.webmanifest', 'fredoka.woff2', 'nunito.woff2', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('centro-') && x !== V).map(x => caches.delete(x)))).then(() => clients.claim())));
 self.addEventListener('message', e => e.data === 'aggiorna' && skipWaiting());
