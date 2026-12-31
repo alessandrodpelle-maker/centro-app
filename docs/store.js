@@ -171,12 +171,12 @@ export async function wipe() {
 }
 export const logout = async () => { const t = auth(); await wipe(); if (t) http('logout', {}, t).catch(() => {}); cb() };
 // Prova: ingressi simulati, stessi dati per tutti. null = torna alla schermata d'ingresso.
-export const DEMO = { sara: ['Sara', 'admin'], rita: ['Rita', 'lead', ['c1']], paolo: ['Paolo', 'lead', ['c2']], marta: ['Marta', 'staff', ['c1', 'c2']] };
+export const DEMO = { sara: ['Sara', 'admin'], rita: ['Rita', 'lead', ['c1', 'c2']], marta: ['Marta', 'staff', ['c1', 'c2']] };
 const tutti = () => LS('elenco') || [{ id: 'c1', name: 'Zanè' }, { id: 'c2', name: 'Piovene' }], suoi = i => tutti().filter(c => !DEMO[i]?.[2] || DEMO[i][2].includes(c.id));
 export const demoCenters = i => suoi(i).map(c => c.name).join(' e ');
 // Il ruolo di prova sta in localStorage: cambiarlo non dipende dall'archivio dei dati.
 let demoId; const who = i => DEMO[i] ? { email: i, name: DEMO[i][0], role: DEMO[i][1] } : null;
-const demoMe = () => { st.names = { prova: 'Sara' }; for (const k in DEMO) if (!DEMO[k][2] || DEMO[k][2].includes(st.c)) st.names[k] = DEMO[k][0]; try { demoId = localStorage.getItem('centro-ruolo') ?? demoId } catch {} st.centri = suoi(demoId || 'sara'); return who(demoId) || (demoId === undefined && meta.me ? who(meta.me.email) || who('sara') : null) };
+const demoMe = () => { st.names = { prova: 'Sara' }; for (const k in DEMO) if (!DEMO[k][2] || DEMO[k][2].includes(st.c)) st.names[k] = DEMO[k][0]; if (rec.has('duty|paolo')) st.names.paolo = 'Paolo'; try { demoId = localStorage.getItem('centro-ruolo') ?? demoId } catch {} st.centri = suoi(demoId || 'sara'); return who(demoId) || (demoId === undefined && meta.me ? who(meta.me.email) || who('sara') : null) };
 export function demoAs(id, rows) {
   demoId = id || ''; try { localStorage.setItem('centro-ruolo', demoId) } catch {}
   if (id && !suoi(id).some(c => c.id === st.c)) { scegli(suoi(id)[0].id); try { sessionStorage.setItem('centro-cambio', '1') } catch {} location.reload(); return 'altrove' }

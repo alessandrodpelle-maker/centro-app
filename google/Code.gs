@@ -79,7 +79,7 @@ var PROVA2 = [['Acquachiara', 'Bianca', 7, 'g1', 'G', 'm', '', ''],
   ['Montalto', 'Elia', 10, 'g2', 'G', 'm', '', 'Lattosio'],
   ['Pratolino', 'Greta', 6, 'g1', 'P', '', '', ''],
   ['Vallelunga', 'Bruno', 11, 'g2', 'M', '', '', '']];
-var ACCESSI_PROVA = [['sara@example.com', 'Sara', 'admin', ['c1', 'c2']], ['rita@example.com', 'Rita', 'lead', ['c1']], ['paolo@example.com', 'Paolo', 'lead', ['c2']], ['marta@example.com', 'Marta', 'staff', ['c1', 'c2']], ['luca@example.com', 'Luca', 'staff', ['c1']]];
+var ACCESSI_PROVA = [['sara@example.com', 'Sara', 'admin', ['c1', 'c2']], ['rita@example.com', 'Rita', 'lead', ['c1', 'c2']], ['paolo@example.com', 'Paolo', 'lead', ['c1', 'c2']], ['marta@example.com', 'Marta', 'staff', ['c1', 'c2']], ['luca@example.com', 'Luca', 'staff', ['c1']]];
 /** Prepara tutto e aggiunge bambini e accessi inventati, per provare senza dati veri. */
 function configuraProva() {
   configura(); var pw = casuale_().slice(0, 8), pieni = 0;
@@ -88,7 +88,7 @@ function configuraProva() {
   neiCentri_(function (c) { if (c.id === 'c1' || c.id === 'c2') riempiProva_(c.id === 'c1' ? PROVA : PROVA2) });
   conBlocco_(function () { ACCESSI_PROVA.forEach(function (a) { scriviPersona_({ email: a[0], nome: a[1], ruolo: a[2], centri: a[3] }, pw) }) });
   aggiornaFoglio();
-  console.log('Accessi di prova, tutti con password ' + pw + ': sara@example.com (segreteria, entrambi i centri), rita@example.com (responsabile del primo), paolo@example.com (responsabile del secondo), marta@example.com (istruttrice in entrambi) e luca@example.com (istruttore nel primo)');
+  console.log('Accessi di prova, tutti con password ' + pw + ': sara@example.com (segreteria, entrambi i centri), rita@example.com e paolo@example.com (responsabili, entrambi i centri), marta@example.com (istruttrice in entrambi) e luca@example.com (istruttore nel primo)');
 }
 function riempiProva_(PROVA) {
   var io = { email: 'sara@example.com', nome: 'Sara', ruolo: 'admin' }, giorni = [], ops = [], ora = Date.now(), agg = function (k, id, d) { ops.push({ op: casuale_(), kind: k, id: id, data: d, ts: ora, base: 1e9 }) };
@@ -160,7 +160,7 @@ function persone_(fresco) {
 function trova_(l, m) { return l.filter(function (p) { return p.email === m })[0] }
 function scriviPersona_(d, pw) {
   var p = trova_(persone_(true), d.email), f = foglio_(PERSONE), n = p || { riga: f.getLastRow() + 1, email: d.email, uid: casuale_(), ver: '0', sale: '', impronta: '', centri: [] };
-  n.nome = d.nome.replace(/^[=+@'-]+/, '') || '?'; n.ruolo = d.ruolo; if (d.centri) n.centri = d.centri; else if (!n.centri.length) n.centri = ['c1'];
+  n.nome = d.nome.replace(/^[=+@'-]+/, '') || '?'; n.ruolo = d.ruolo; if (d.centri) n.centri = d.centri; else if (!n.centri.length) n.centri = d.ruolo === 'lead' ? centri_().map(function (c) { return c.id }) : ['c1']; // i responsabili partono abilitati a tutti i centri, la segreteria può toglierli
   if (pw) { n.sale = casuale_(); n.impronta = impronta_(n.sale + pw); n.ver = String(Number(n.ver) + 1) }
   posto_(f, n.riga); f.getRange(n.riga, 1, 1, 8).setNumberFormat('@').setValues([[n.email, n.nome, n.ruolo, n.sale, n.impronta, n.uid, n.ver, n.centri.join(',')]]);
   CacheService.getScriptCache().remove('persone'); return n;
