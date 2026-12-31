@@ -9,6 +9,8 @@ const range = (a, b, wd) => { const r = [], e = dt(b); for (let d = dt(a); d <= 
 const CODE = { M: 'Solo mattina', G: 'Giornata intera', P: 'Solo pomeriggio' }, LUN = { '': 'No pranzo', m: 'Mensa', s: 'Al sacco' }, ROLE = { admin: 'Segreteria', lead: 'Responsabile (anche schede e note)', staff: 'Istruttore (solo presenze)' };
 const ui = { v: 'app', per: '', day: '', list: '', q: '', only: false, dayAt: '' };
 try { Object.assign(ui, JSON.parse(localStorage.getItem('centro-ui')), { q: '', only: false }) } catch {}
+// all'apertura si parte dall'Appello, sull'ultimo gruppo visto; un semplice ricaricamento resta dov'era
+try { if (!sessionStorage.getItem('centro-aperto')) ui.v = 'app'; sessionStorage.setItem('centro-aperto', '1') } catch {}
 const saveUi = () => { try { localStorage.setItem('centro-ui', JSON.stringify(ui)) } catch {} };
 const boss = () => st.me?.role === 'admin', cards = () => boss() || st.me?.role === 'lead';
 
@@ -20,7 +22,7 @@ const refresh = () => { P = V('period').sort(by(p => p.days[0])); G = V('group')
   const t = iso(new Date());
   if (!P.some(p => p.id === ui.per)) { ui.per = (P.find(p => p.days.at(-1) >= t) || P.at(-1))?.id || ''; ui.day = '' }
   const p = per(); if (p && (!p.days.includes(ui.day) || ui.dayAt !== t)) { ui.day = p.days.find(d => d >= t) || p.days.at(-1); ui.dayAt = t }
-  if (!lists().some(l => l[0] === ui.list)) ui.list = G[0]?.id || 'acc' };
+  if (!lists().some(l => l[0] === ui.list)) ui.list = 'acc' } // prima apertura, o gruppo che non esiste più;
 const per = () => P.find(p => p.id === ui.per), kid = i => K.find(k => k.id === i);
 const lists = () => [['acc', 'Accoglienza'], ...G.map(g => [g.id, g.name]), ['pra', 'Pranzo'], ['pom', 'Pomeriggio']];
 const lname = i => lists().find(l => l[0] === i)?.[1] || 'Senza gruppo';
@@ -138,7 +140,7 @@ const act = {
   groups: () => { GD = G.map(g => ({ ...g })); gform() }, gadd: () => { gread(); GD.push({ id: 'g' + db.newId(), name: '' }); gform(); $('gn-' + (GD.length - 1)).focus() }, gdel: i => { gread(); GD.splice(+i, 1); gform() },
   copy: () => { const t = kitchen().t; navigator.clipboard.writeText(t).then(() => toast('Messaggio copiato'), () => toast(t)) },
   demo: () => db.startDemo(demoRows(iso)).then(() => draw(1)),
-  out: async () => { if (st.out && !act.sure) { act.sure = 1; $('er2').textContent = `Ci sono ${st.out} modifiche non inviate: andranno perse. Tocca ancora per confermare.`; return } act.sure = 0; close(); await db.logout(); location.reload() },
+  out: async () => { if (st.out && !act.sure) { act.sure = 1; $('er2').textContent = `Ci sono ${st.out} modifiche non inviate: andranno perse. Tocca ancora per confermare.`; return } act.sure = 0; close(); await db.logout(); try { localStorage.removeItem('centro-ui') } catch {} location.reload() },
   mdel: async e => { try { await db.rpc('del_member', { p_email: e }); people() } catch { toast('Non riuscito: serve la rete') } },
   upd: () => { navigator.serviceWorker.getRegistration().then(r => r?.waiting?.postMessage('aggiorna')) }
 };
