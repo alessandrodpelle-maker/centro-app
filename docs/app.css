@@ -106,3 +106,8 @@ main{padding:10px 14px 18px}.tabs{margin:0 -14px 8px;padding:2px 14px}.tabs butt
 @media(max-width:379px),(max-height:660px) and (max-width:999px){.days i{display:none}}
 .tools .btn,.tools .chip{flex:none}
 @media(max-width:349px){.rb:has(u) .nm{display:none}}
+
+.tot{display:flex;width:100%;margin-top:8px;padding:5px 0;border-radius:14px;border:2px solid var(--on);background:transparent;color:inherit;min-height:48px;max-width:560px}
+.tot span{flex:1;font-weight:700;font-size:15px;line-height:1.15;white-space:nowrap}.tot span:first-child{flex:1.4}.tot span+span{border-left:2px solid var(--on)}
+.tot b{font:600 23px/1.1 Fredoka,sans-serif}.tot small{display:block;font-size:13px;font-weight:700}
+@media(max-width:379px),(max-height:660px) and (max-width:999px){.tot{margin-top:6px;padding:2px 0;min-height:44px}.tot b{font-size:20px}}
