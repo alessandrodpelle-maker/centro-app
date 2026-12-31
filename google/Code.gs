@@ -1,0 +1,229 @@
+/**
+ * App centro: parte che sta nel foglio Google del centro.
+ * L'app parla solo con doPost; gli istruttori non hanno accesso ai file.
+ * Due file: questo, leggibile e con le colonne del vecchio Excel, e un archivio tecnico
+ * separato (modifiche, storico, accessi) che non va condiviso con nessuno.
+ * Prima attivazione: eseguire una volta "configura" (vedi GUIDA.md).
+ */
+var DATI = '_dati', PERSONE = '_persone', STORICO = '_storico', FUSO = 'Europe/Rome';
+var T_DATI = ['tipo', 'id', 'dati', 'ora', 'autore', 'conflitto', 'seq', 'op'];
+var T_PERS = ['email', 'nome', 'ruolo', 'sale', 'impronta', 'uid', 'ver'];
+var T_STOR = ['op', 'tipo', 'id', 'dati', 'ora', 'autore', 'applicata', 'conflitto'];
+var RUOLI = ['admin', 'lead', 'staff'], TIPI = ['period', 'group', 'kid', 'att', 'day'];
+
+// ---------- attivazione
+function configura() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), P = PropertiesService.getScriptProperties();
+  P.setProperty('foglio', ss.getId());
+  if (!P.getProperty('segreto')) P.setProperty('segreto', casuale_() + casuale_());
+  var da = P.getProperty('dati'); if (!da) P.setProperty('dati', da = SpreadsheetApp.create('Centro, archivio della app (non aprire)').getId());
+  da = SpreadsheetApp.openById(da);
+  [[DATI, T_DATI], [PERSONE, T_PERS], [STORICO, T_STOR]].forEach(function (x) {
+    if (da.getSheetByName(x[0])) return;
+    var f = da.insertSheet(x[0]); f.getRange(1, 1, f.getMaxRows(), x[1].length).setNumberFormat('@');
+    f.getRange(1, 1, 1, x[1].length).setValues([x[1]]);
+  });
+  if (!ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'aggiornaFoglio' })) ScriptApp.newTrigger('aggiornaFoglio').timeBased().everyMinutes(5).create();
+  if (!persone_(true).length) {
+    var mail = String(Session.getEffectiveUser().getEmail()).toLowerCase(), pw = casuale_().slice(0, 10);
+    scriviPersona_({ email: mail, nome: 'Segreteria', ruolo: 'admin' }, pw);
+    console.log('Primo accesso alla app: ' + mail + ' / password ' + pw + ' (cambiarla subito dalla app)');
+  } else console.log('Già configurato.');
+}
+
+// ---------- ingresso
+function doGet() { return json_({ ok: true, r: 'centro' }) }
+function doPost(e) {
+  try {
+    var q = JSON.parse(e.postData.contents), f = FUNZIONI[q.f];
+    if (!f) throw err_('richiesta');
+    return json_({ ok: true, r: q.f === 'login' ? login_(q.a || {}) : f(sessione_(q.t), q.a || {}, q.t) });
+  } catch (x) {
+    if (!x.codice) console.error(x && x.stack || x);
+    return json_({ err: x.codice || 'server' });
+  }
+}
+var FUNZIONI = { login: login_, push: push_, pull: pull_, logout: logout_, my_password: miaPassword_, list_members: elenco_, set_member: salvaPersona_, del_member: togliPersona_ };
+function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON) }
+function err_(c) { var e = new Error(c); e.codice = c; return e }
+function casuale_() { return Utilities.getUuid().replace(/-/g, '') }
+function hex_(b) { return b.map(function (x) { return ('0' + (x & 255).toString(16)).slice(-2) }).join('') }
+function impronta_(testo) { return hex_(Utilities.computeHmacSha256Signature(testo, PropertiesService.getScriptProperties().getProperty('segreto'), Utilities.Charset.UTF_8)) }
+// memoria veloce davanti alle proprietà: Google ne limita le letture giornaliere
+function prop_(k) { var C = CacheService.getScriptCache(), v = C.get('p_' + k); if (v === null) { v = PropertiesService.getScriptProperties().getProperty(k); if (v !== null) C.put('p_' + k, v, 21600) } return v }
+function token_(t) { return 's_' + hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(t))) }
+function foglio_(n) { return SpreadsheetApp.openById(prop_('dati')).getSheetByName(n) }
+function posto_(f, riga) { if (f.getMaxRows() < riga) f.insertRowsAfter(f.getMaxRows(), riga - f.getMaxRows() + 200) }
+function conBlocco_(f) {
+  var l = LockService.getScriptLock(); if (!l.tryLock(20000)) throw err_('server');
+  try { var r = f(); SpreadsheetApp.flush(); return r } finally { l.releaseLock() }
+}
+function righe_(n, col) { var f = foglio_(n), u = f.getLastRow(); return u < 2 ? [] : f.getRange(2, 1, u - 1, col).getValues() }
+
+// ---------- persone e accessi
+function persone_(fresco) {
+  var C = CacheService.getScriptCache(), c = !fresco && C.get('persone'); if (c) return JSON.parse(c);
+  var l = righe_(PERSONE, 7).map(function (r, i) { return { riga: i + 2, email: String(r[0]), nome: String(r[1]), ruolo: String(r[2]), sale: String(r[3]), impronta: String(r[4]), uid: String(r[5]), ver: String(r[6]) } }).filter(function (p) { return p.email });
+  C.put('persone', JSON.stringify(l), 600); return l;
+}
+function trova_(l, m) { return l.filter(function (p) { return p.email === m })[0] }
+function scriviPersona_(d, pw) {
+  var p = trova_(persone_(true), d.email), f = foglio_(PERSONE), n = p || { riga: f.getLastRow() + 1, email: d.email, uid: casuale_(), ver: '0', sale: '', impronta: '' };
+  n.nome = d.nome.replace(/^[=+@'-]+/, '') || '?'; n.ruolo = d.ruolo;
+  if (pw) { n.sale = casuale_(); n.impronta = impronta_(n.sale + pw); n.ver = String(Number(n.ver) + 1) }
+  posto_(f, n.riga); f.getRange(n.riga, 1, 1, 7).setNumberFormat('@').setValues([[n.email, n.nome, n.ruolo, n.sale, n.impronta, n.uid, n.ver]]);
+  CacheService.getScriptCache().remove('persone'); return n;
+}
+function nuovaSessione_(p) {
+  var t = casuale_() + casuale_(), P = PropertiesService.getScriptProperties(), tutte = P.getProperties(), ora = Date.now();
+  Object.keys(tutte).forEach(function (k) { if (k.indexOf('s_') === 0 && JSON.parse(tutte[k]).fine < ora) P.deleteProperty(k) });
+  P.setProperty(token_(t), JSON.stringify({ email: p.email, uid: p.uid, ver: p.ver, fine: ora + 120 * 864e5 })); return t;
+}
+function login_(a) {
+  var mail = String(a.email || '').trim().toLowerCase(), C = CacheService.getScriptCache(), k = 'no_' + impronta_(mail).slice(0, 40), n = Number(C.get(k) || 0);
+  if (n >= 8) throw err_('troppi');
+  var p = trova_(persone_(), mail), i = impronta_((p ? p.sale : 'x') + String(a.password || ''));
+  if (!p || i !== p.impronta) { C.put(k, String(n + 1), 900); throw err_('password') }
+  C.remove(k); return { token: nuovaSessione_(p) };
+}
+function sessione_(t) {
+  var s = t && prop_(token_(t)); if (!s) throw err_('login');
+  s = JSON.parse(s); if (s.fine < Date.now()) throw err_('login');
+  var p = trova_(persone_(), s.email); if (!p || p.uid !== s.uid) throw err_('not_member');
+  if (p.ver !== s.ver) throw err_('login'); return p;
+}
+function logout_(io, a, t) { var k = token_(t); PropertiesService.getScriptProperties().deleteProperty(k); CacheService.getScriptCache().remove('p_' + k); return true }
+function robusta_(pw) { if (String(pw || '').length < 8) throw err_('corta') }
+function miaPassword_(io, a) {
+  robusta_(a.nuova); if (impronta_(io.sale + String(a.vecchia || '')) !== io.impronta) throw err_('password');
+  return conBlocco_(function () { return { token: nuovaSessione_(scriviPersona_(io, a.nuova)) } });
+}
+function soloSegreteria_(io) { if (io.ruolo !== 'admin') throw err_('not_admin') }
+function elenco_(io) { soloSegreteria_(io); return persone_(true).map(function (p) { return { email: p.email, name: p.nome, role: p.ruolo } }).sort(function (a, b) { return a.name < b.name ? -1 : 1 }) }
+function salvaPersona_(io, a) {
+  soloSegreteria_(io); var mail = String(a.email || '').trim().toLowerCase(), nome = String(a.name || '').trim().slice(0, 60);
+  if (!/^\S+@\S+\.\S+$/.test(mail) || mail.length > 120 || !nome || RUOLI.indexOf(a.role) < 0) throw err_('richiesta');
+  if (mail === io.email && a.role !== 'admin') throw err_('self');
+  return conBlocco_(function () { if (!trova_(persone_(true), mail) || a.password) robusta_(a.password); scriviPersona_({ email: mail, nome: nome, ruolo: a.role }, a.password); return true });
+}
+function togliPersona_(io, a) {
+  soloSegreteria_(io); if (a.email === io.email) throw err_('self');
+  return conBlocco_(function () { var p = trova_(persone_(true), a.email); if (p) foglio_(PERSONE).deleteRow(p.riga); CacheService.getScriptCache().remove('persone'); return true });
+}
+
+// ---------- dati
+function rec_(r) { return { kind: String(r[0]), id: String(r[1]), data: r[2] === '' ? null : JSON.parse(r[2]), ts: Number(r[3]), by: String(r[4]), conflict: String(r[5]) === '1', seq: Number(r[6]) } }
+/** Riceve le modifiche di un telefono, anche fatte senza rete. Ripetere l'invio non crea doppioni. */
+function push_(io, a) {
+  var ops = (a.ops || []).slice(0, 200);
+  return conBlocco_(function () {
+    var f = foglio_(DATI), R = righe_(DATI, 8), dove = {}, seq = 0, ora = Date.now(), nuove = [], toccate = {}, storia = [], no = [], fuori = {}, via = [], prima = R.length;
+    R.forEach(function (r, i) { dove[r[0] + '|' + r[1]] = i; seq = Math.max(seq, Number(r[6])) });
+    var scrivi = function (i) { if (i < prima) toccate[i] = 1 };
+    ops.forEach(function (o) {
+      var k = String(o.kind), id = String(o.id), d = o.data === null || o.data === undefined ? '' : JSON.stringify(o.data);
+      var puo = io.ruolo === 'admin' || (io.ruolo === 'lead' && (k === 'kid' || k === 'att' || k === 'day')) || (k === 'att' && d !== '');
+      if (TIPI.indexOf(k) < 0 || !/^[\w|.:-]{1,200}$/.test(id) || !/^[\w-]{8,60}$/.test(String(o.op)) || d.length > 45000 || !puo) { no.push(o.op); if (dove[k + '|' + id] !== undefined) fuori[dove[k + '|' + id]] = 1; return }
+      var i = dove[k + '|' + id], v = i === undefined ? null : R[i], C = CacheService.getScriptCache();
+      if (v && (String(v[7]) === String(o.op) || C.get('op_' + o.op))) { fuori[i] = 1; return }
+      var t = Math.min(Number(o.ts) || 0, ora + 5000), visto = v && Number(o.base || 0) >= Number(v[6]);
+      // modifica fatta senza aver visto quella di un altro, con esito diverso
+      var urto = !!v && !visto && String(v[4]) !== io.email && String(v[2]) !== d;
+      var vince = !v || visto || t > Number(v[3]) || (t === Number(v[3]) && io.email > String(v[4]));
+      if (vince) {
+        var riga = [k, id, d, String(t), io.email, urto ? '1' : '', String(++seq), String(o.op)];
+        if (v) { R[i] = riga; scrivi(i) } else { i = dove[k + '|' + id] = R.length; R.push(riga) }
+        if (k === 'kid' && d === '') via.push(id);
+      } else if (urto) { v[5] = '1'; v[6] = String(++seq); scrivi(i) }
+      C.put('op_' + o.op, '1', 21600); storia.push([String(o.op), k, id, d, String(t), io.email, vince ? '1' : '', urto ? '1' : '']); fuori[i] = 1;
+    });
+    Object.keys(toccate).forEach(function (i) { f.getRange(Number(i) + 2, 1, 1, 8).setValues([R[i]]) });
+    nuove = R.slice(prima); if (nuove.length) posto_(f, R.length + 1); if (nuove.length) f.getRange(prima + 2, 1, nuove.length, 8).setNumberFormat('@').setValues(nuove);
+    if (storia.length) { var s = foglio_(STORICO); posto_(s, s.getLastRow() + storia.length); s.getRange(s.getLastRow() + 1, 1, storia.length, 8).setNumberFormat('@').setValues(storia); if (s.getLastRow() > 20000) s.deleteRows(2, 5000); PropertiesService.getScriptProperties().setProperty('daRifare', '1') }
+    if (via.length) dimentica_(via);
+    CacheService.getScriptCache().put('seq', String(seq), 21600);
+    return { now: Date.now(), rejected: no, records: Object.keys(fuori).map(function (i) { return rec_(R[i]) }) };
+  });
+}
+/** Eliminata una scheda, i suoi dati non restano nello storico. */
+function dimentica_(ids) {
+  var s = foglio_(STORICO), r = righe_(STORICO, 8); if (!r.length) return;
+  s.getRange(2, 4, r.length, 1).setValues(r.map(function (x) { return [ids.some(function (i) { return x[2] === i || String(x[2]).slice(-i.length - 1) === '|' + i }) ? '' : x[3]] }));
+}
+function pull_(io, a) {
+  var da = Number(a.since) || 0, C = CacheService.getScriptCache(), s = C.get('seq'), l = [];
+  if (s === null || Number(s) !== da) conBlocco_(function () {
+    s = 0; righe_(DATI, 8).forEach(function (r) { var q = Number(r[6]); if (q > s) s = q; if (q > da) l.push(rec_(r)) }); C.put('seq', String(s), 21600);
+  });
+  var nomi = {}; persone_().forEach(function (p) { nomi[p.email] = p.nome });
+  return { now: Date.now(), seq: Number(s), records: l.sort(function (x, y) { return x.seq - y.seq }), names: nomi, me: { email: io.email, name: io.nome, role: io.ruolo },
+    sheet: io.ruolo !== 'staff' ? 'https://docs.google.com/spreadsheets/d/' + prop_('foglio') : '' };
+}
+
+// ---------- foglio leggibile, rifatto entro cinque minuti da ogni modifica
+function aggiornaFoglio() {
+  var P = PropertiesService.getScriptProperties(); if (P.getProperty('daRifare') !== '1') return;
+  // si legge con il blocco, si scrive senza: i telefoni non devono aspettare
+  var righe = conBlocco_(function () { P.setProperty('daRifare', ''); return righe_(DATI, 8) });
+  try {
+    var V = { period: [], group: [], kid: [] }, pres = {}, note = {};
+    righe.forEach(function (r) { if (r[2] === '') return; var x = rec_(r); if (x.kind === 'att') pres[x.id] = x.data.p; else if (x.kind === 'day') note[x.id] = x.data.t; else { x.data.id = x.id; V[x.kind].push(x.data) } });
+    var oggi = Utilities.formatDate(new Date(), FUSO, 'yyyy-MM-dd'), pp = V.period.sort(function (a, b) { return a.days[0] < b.days[0] ? -1 : 1 });
+    var per = pp.filter(function (p) { return p.days[p.days.length - 1] >= oggi })[0] || pp[pp.length - 1], gg = V.group.sort(function (a, b) { return a.ord - b.ord });
+    var K = V.kid.sort(function (a, b) { return (a.cog + ' ' + a.nome).localeCompare(b.cog + ' ' + b.nome) }), nome = {}; gg.forEach(function (g) { nome[g.id] = g.name });
+    var MESI = ['GEN', 'FEB', 'MAR', 'APR', 'MAG', 'GIU', 'LUG', 'AGO', 'SET', 'OTT', 'NOV', 'DIC'], breve = function (d) { return Number(d.slice(8)) + '/' + Number(d.slice(5, 7)) }, lungo = function (d) { return Number(d.slice(8)) + ' ' + MESI[Number(d.slice(5, 7)) - 1] };
+    var si = function (x) { return x ? 'SI' : '' }, unisci = function (l) { return l.filter(Boolean).join(', ') };
+    var del = function (k) { return unisci((k.del || []).map(function (d) { return [d.nome, d.rel && '(' + d.rel + ')', d.tel].filter(Boolean).join(' ') })) };
+    var tel = function (k) { return unisci((k.con || []).map(function (c) { return c.tel && [c.chi, c.tel].filter(Boolean).join(' ') })) }, mail = function (k) { return unisci((k.con || []).map(function (c) { return c.mail })) };
+    var ap = function (k) { return [k.ant && 'A', k.post && 'P'].filter(Boolean).join(' / ') }, giorni = per ? per.days : [], P1 = { m: 'MENSA', s: 'SACCO' };
+    var slot = function (k, d) { return ((k.bk || {})[per.id] || {})[d] || {} }, cibo = function (k, d) { var s = slot(k, d); return s.c && s.c !== 'P' && P1[s.l] || '' };
+    // un solo valore se è uguale in tutti i giorni, altrimenti giorno per giorno
+    var pranzo = function (k) { var g = giorni.filter(function (d) { return cibo(k, d) }), u = g.map(function (d) { return cibo(k, d) }); return u.every(function (x) { return x === u[0] }) ? u[0] || '' : g.map(function (d) { return breve(d) + ' ' + cibo(k, d) }).join(', ') };
+    var testa = giorni.map(lungo).concat(['COGNOME', 'NOME', 'DATA'], giorni.map(breve), ['PRANZO', 'A / P', 'NOTE', 'FOTO', 'USCITA', 'DELEGHE', 'N. telefono', 'ALLERGIE', 'EMAIL', 'NOTE DEL GIORNO', 'GRUPPO']);
+    var tavola = function (id, nomeF, prev, qui) {
+      var chi = K.filter(function (k) { return id === 'tutti' || giorni.some(function (d) { return prev(k, d) || qui(k, d) }) });
+      return { id: id, nome: nomeF, giorni: id === 'tutti' ? 0 : giorni.length, bimbi: chi.length, testa: id === 'tutti' ? testa.slice(giorni.length) : testa, righe: chi.map(function (k) {
+        return (id === 'tutti' ? [] : giorni.map(function (d) { return qui(k, d) })).concat([k.cog, k.nome, k.nas || ''], giorni.map(function (d) { return slot(k, d).c || '' }), [pranzo(k), ap(k), k.note, k.nofoto ? 'NO' : '', si(k.usc), del(k), tel(k), k.all, mail(k),
+          giorni.filter(function (d) { return note[d + '|' + k.id] }).map(function (d) { return breve(d) + ': ' + note[d + '|' + k.id] }).join('; '), nome[k.gr] || '']);
+      }), totali: id === 'tutti' ? null : giorni.map(function (d) { return chi.filter(function (k) { return qui(k, d) }).length }).concat(['PRESENTI', '', 'PREVISTI'], giorni.map(function (d) { return chi.filter(function (k) { return prev(k, d) }).length })) };
+    };
+    var pres_ = function (l) { return function (k, d) { return !!pres[d + '|' + l + '|' + k.id] } }, tavole = [];
+    if (per) {
+      tavole.push(tavola('acc', 'ACCOGLIENZA', function (k, d) { var c = slot(k, d).c; return !!c && c !== 'P' }, pres_('acc')));
+      gg.forEach(function (g) { var q = pres_('grp'); tavole.push(tavola(g.id, g.name.toUpperCase(), function (k, d) { return k.gr === g.id && !!slot(k, d).c }, function (k, d) { return k.gr === g.id && q(k, d) })) });
+      tavole.push(tavola('pra', 'PRANZO', function (k, d) { return !!cibo(k, d) }, pres_('pra')));
+      tavole.push(tavola('pom', 'POME', function (k, d) { var c = slot(k, d).c; return !!c && c !== 'M' }, pres_('pom')));
+    }
+    tavole.push(tavola('tutti', 'TUTTI I BAMBINI'));
+    scriviTavole_(tavole, per);
+  } catch (x) { P.setProperty('daRifare', '1'); throw x }
+}
+/** Un testo che comincia con "=" o "+" resta testo, non diventa una formula. */
+function testo_(c) { c = c === undefined || c === null ? '' : String(c); return /^[=+@'-]/.test(c) ? "'" + c : c }
+function scriviTavole_(tavole, per) {
+  var P = PropertiesService.getScriptProperties(), ss = SpreadsheetApp.openById(P.getProperty('foglio')), note = JSON.parse(P.getProperty('schede') || '{}'), poi = {}, io = Session.getEffectiveUser();
+  var conId = function (i) { return ss.getSheets().filter(function (f) { return f.getSheetId() === i })[0] }, preso = function (n) { return ss.getSheets().some(function (f) { return f.getName().toLowerCase() === n.toLowerCase() }) };
+  // prima toglie le schede create dalla app e non più usate (gruppi eliminati)
+  Object.keys(note).forEach(function (k) { var f = !tavole.some(function (t) { return t.id === k }) && conId(note[k]); if (f && ss.getSheets().length > 1) ss.deleteSheet(f) });
+  tavole.forEach(function (x) {
+    var f = note[x.id] !== undefined && conId(note[x.id]), n = x.testa.length, h = x.bimbi, g = x.giorni, nome = x.nome;
+    if (!f || f.getName() !== nome) { while (preso(nome)) nome += ' (app)'; if (f) f.setName(nome); else { f = ss.insertSheet(nome, ss.getSheets().length); blinda_(f, io) } }
+    if (f.getMaxColumns() < n) f.insertColumnsAfter(f.getMaxColumns(), n - f.getMaxColumns()); posto_(f, h + 3);
+    if (f.getFilter()) f.getFilter().remove();
+    var tutto = f.getRange(1, 1, f.getMaxRows(), f.getMaxColumns()); tutto.clearDataValidations(); tutto.clear();
+    f.getRange(1, 1, 1, n).setNumberFormat('@').setValues([x.testa]).setFontWeight('bold').setBackground('#c00000').setFontColor('#ffffff');
+    if (h) {
+      if (g) f.getRange(2, 1, h, g).insertCheckboxes().setValues(x.righe.map(function (r) { return r.slice(0, g) }));
+      f.getRange(2, g + 1, h, 2).setNumberFormat('@').setValues(x.righe.map(function (r) { return r.slice(g, g + 2).map(testo_) }));
+      f.getRange(2, g + 3, h, 1).setNumberFormat('dd/mm/yyyy').setValues(x.righe.map(function (r) { return [/^\d{4}-\d\d-\d\d$/.test(r[g + 2]) ? r[g + 2] : ''] }));
+      f.getRange(2, g + 4, h, n - g - 3).setNumberFormat('@').setValues(x.righe.map(function (r) { return r.slice(g + 3).map(testo_) }));
+    }
+    f.getRange(1, 1, h + 1, n).createFilter();
+    if (x.totali) f.getRange(h + 3, 1, 1, x.totali.length).setValues([x.totali]).setFontWeight('bold');
+    f.getRange(1, 1).setNote((per ? per.name + '. ' : '') + 'Foglio scritto dalla app: le modifiche fatte qui si perdono.');
+    f.setFrozenRows(1); poi[x.id] = f.getSheetId(); P.setProperty('schede', JSON.stringify(Object.assign({}, note, poi)));
+  });
+  P.setProperty('schede', JSON.stringify(poi));
+}
+/** Solo il proprietario può scrivere nella scheda, anche se il file viene condiviso con permesso di modifica. */
+function blinda_(f, io) { var p = f.protect().setDescription('Scritto dalla app'); p.addEditor(io); p.removeEditors(p.getEditors()); if (p.canDomainEdit()) p.setDomainEdit(false) }

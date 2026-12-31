@@ -24,7 +24,7 @@ async function read() {
   const t = tx('readonly'), [rs, n, mk, mv] = await Promise.all([req(t.objectStore('rec').getAll()), req(t.objectStore('out').count()), req(t.objectStore('meta').getAllKeys()), req(t.objectStore('meta').getAll())]);
   rec.clear(); rs.forEach(r => rec.set(key(r.kind, r.id), r));
   meta = {}; mk.forEach((k, i) => meta[k] = mv[i]);
-  st.out = n; st.me = (st.demo ? demoMe() : meta.me) || null; if (!st.demo) st.names = meta.names || {}; st.last = meta.last || 0; st.needLogin = !st.demo && !!st.me && !meta.auth;
+  st.out = n; st.me = (st.demo ? demoMe() : meta.me) || null; if (!st.demo) st.names = meta.names || {}; st.last = meta.last || 0; st.sheet = meta.sheet; st.needLogin = !st.demo && !!st.me && !meta.auth;
 }
 export async function open(onChange) {
   cb = onChange;
@@ -33,7 +33,7 @@ export async function open(onChange) {
   addEventListener('online', () => { st.online = true; cb(); sync() });
   addEventListener('offline', () => { st.online = false; cb() });
   document.addEventListener('visibilitychange', async () => { if (document.hidden) return; if (stale) { stale = false; await read(); cb() } sync() });
-  setInterval(() => document.hidden || sync(), 20000);
+  setInterval(() => document.hidden || sync(), 30000);
 }
 export const all = k => [...rec.values()].filter(r => r.kind === k && r.data);
 export const get = (k, i) => rec.get(key(k, i));
@@ -56,26 +56,22 @@ export async function put(list) {
 
 class Net extends Error {}
 class Denied extends Error {}
-async function http(path, body, token) {
-  let r; const c = new AbortController(), w = setTimeout(() => c.abort(), 20000);
-  try { r = await fetch(cfg.url + path, { method: 'POST', headers: { apikey: cfg.key, 'Content-Type': 'application/json', ...(token && { Authorization: 'Bearer ' + token }) }, body: JSON.stringify(body), signal: c.signal }) }
+// Il foglio Google del centro risponde a un solo indirizzo. Testo semplice: così il browser non fa la richiesta preliminare, che Google rifiuta.
+async function http(f, a, t) {
+  let r, j; const c = new AbortController(), w = setTimeout(() => c.abort(), 45000);
+  try { r = await fetch(cfg.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ f, a, t }), signal: c.signal }); j = await r.json().catch(() => null) }
   catch { throw new Net('rete') } finally { clearTimeout(w) }
-  const j = await r.json().catch(() => null);
-  if (r.status >= 500 || r.status === 429) throw new Net('server');
-  if (!r.ok) throw Object.assign(new Denied(j?.message || j?.msg || j?.error_description || 'errore'), { status: r.status });
-  return j;
+  if (!j || j.err === 'server') throw new Net('server');
+  if (j.err) throw new Denied(j.err);
+  return j.r;
 }
-const keep = a => setMeta({ auth: { access: a.access_token, refresh: a.refresh_token, exp: Date.now() + a.expires_in * 1000 } });
-async function token() {
-  meta.auth = await req(tx('readonly').objectStore('meta').get('auth')); // un'altra scheda può averlo rinnovato
+const keep = a => setMeta({ auth: a.token });
+export async function rpc(f, a) {
+  await ready(); meta.auth = await req(tx('readonly').objectStore('meta').get('auth')); // un'altra scheda può averlo rinnovato
   if (!meta.auth) throw new Denied('login');
-  if (meta.auth.exp < Date.now() + 60000) {
-    try { await keep(await http('/auth/v1/token?grant_type=refresh_token', { refresh_token: meta.auth.refresh })) }
-    catch (e) { if (e instanceof Denied) { await setMeta({ auth: null }); st.needLogin = true } throw e }
-  }
-  return meta.auth.access;
+  return http(f, a, meta.auth);
 }
-export const rpc = async (f, a) => http('/rest/v1/rpc/' + f, a, await token());
+export const password = async (vecchia, nuova) => keep(await rpc('my_password', { vecchia, nuova }));
 
 async function merge(records, extra, sent) {
   const t = tx('readwrite'), R = t.objectStore('rec'), O = t.objectStore('out'), end = done(t);
@@ -99,14 +95,13 @@ async function run() {
       if (a.rejected.length) meta.seq = 0; // riprende dal server ciò che è stato rifiutato
     }
     const p = await rpc('pull', { since: meta.seq || 0 });
-    await merge(p.records, { seq: p.seq, me: p.me, names: p.names, last: Date.now(), skew: p.now - Date.now() });
-    st.me = p.me; st.names = p.names; st.last = meta.last; st.online = true;
+    await merge(p.records, { seq: p.seq, me: p.me, names: p.names, sheet: p.sheet || '', last: Date.now(), skew: p.now - Date.now() });
+    st.me = p.me; st.names = p.names; st.sheet = p.sheet; st.last = meta.last; st.online = true;
     chan && chan.postMessage(1);
   } catch (e) {
     if (e instanceof Net) st.online = false;
     else if (e.message === 'not_member') { await wipe(); st.removed = true } // accesso tolto: via i dati dal telefono
-    else if (e.message === 'login') st.needLogin = true;
-    else if (e.status === 401) { await setMeta({ auth: { ...meta.auth, exp: 0 } }) }
+    else if (e.message === 'login') { await setMeta({ auth: null }); st.needLogin = true }
     else if (!(e instanceof Denied)) throw e;
   }
   cb();
@@ -114,7 +109,7 @@ async function run() {
 export const sync = () => busy ||= (navigator.locks ? navigator.locks.request('centro-sync', run) : run()).finally(() => busy = null);
 
 export async function login(email, password) {
-  const a = await http('/auth/v1/token?grant_type=password', { email, password }), mail = email.trim().toLowerCase();
+  const a = await http('login', { email, password }), mail = email.trim().toLowerCase();
   if (st.me && st.me.email !== mail) { if (st.out) throw new Denied('altro'); await wipe() }
   await keep(a); st.needLogin = false; st.removed = false;
   if (!st.me) { st.me = { email: mail, name: mail, role: 'staff' } }
@@ -128,7 +123,7 @@ export async function wipe() {
   const t = tx('readwrite'); for (const s of ['rec', 'out', 'meta']) t.objectStore(s).clear(); await done(t);
   rec.clear(); meta = {}; Object.assign(st, { me: null, names: {}, out: 0, last: 0, needLogin: false }); chan && chan.postMessage(1);
 }
-export const logout = async () => { const t = meta.auth?.access; await wipe(); if (t) http('/auth/v1/logout', {}, t).catch(() => {}); cb() };
+export const logout = async () => { const t = meta.auth; await wipe(); if (t) http('logout', {}, t).catch(() => {}); cb() };
 // Prova: ingressi simulati, stessi dati per tutti. null = torna alla schermata d'ingresso.
 export const DEMO = { sara: ['Sara', 'admin'], rita: ['Rita', 'lead'], marta: ['Marta', 'staff'] };
 // Il ruolo di prova sta in localStorage: cambiarlo non dipende dall'archivio dei dati.
