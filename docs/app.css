@@ -139,3 +139,4 @@ header,.dh{border-bottom:1px solid var(--line)}.tag.n,.pcard[aria-pressed=true]{
 @media(max-width:379px){nav button{font-size:calc(12px*min(1,var(--z,1)))}}@media(max-width:999px){nav button{letter-spacing:-.2px}}
 .hr .per{display:flex;align-items:center;gap:6px;text-decoration:none}.per svg{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}.per span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-decoration:underline;text-underline-offset:3px}
 .us small{display:block;font-size:calc(13px*var(--z,1));color:var(--mut)}
+#tbs .tm{margin:0;color:var(--ink);background:var(--soft)}#tbs .tm:disabled{opacity:.25}#tbs .btn{margin-top:10px}#tbs .dr{flex-wrap:nowrap}#tbs .dr>span:first-child{flex:1}
