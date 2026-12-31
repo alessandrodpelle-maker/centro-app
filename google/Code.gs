@@ -9,7 +9,7 @@ var DATI = '_dati', PERSONE = '_persone', STORICO = '_storico', FUSO = 'Europe/R
 var T_DATI = ['tipo', 'id', 'dati', 'ora', 'autore', 'conflitto', 'seq', 'op'];
 var T_PERS = ['email', 'nome', 'ruolo', 'sale', 'impronta', 'uid', 'ver'];
 var T_STOR = ['op', 'tipo', 'id', 'dati', 'ora', 'autore', 'applicata', 'conflitto'];
-var RUOLI = ['admin', 'lead', 'staff'], TIPI = ['period', 'group', 'kid', 'att', 'day'];
+var RUOLI = ['admin', 'lead', 'staff'], TIPI = ['period', 'group', 'kid', 'att', 'day', 'med']; // med = visita medica: la leggono tutti, la scrive solo la segreteria
 
 // ---------- attivazione
 function configura() {
@@ -54,8 +54,10 @@ function configuraProva() {
   agg('period', 'prova-p', { name: 'Periodo di prova', days: giorni }); agg('group', 'prova-g1', { name: 'Infanzia', ord: 1 }); agg('group', 'prova-g2', { name: 'Primaria', ord: 2 });
   PROVA.forEach(function (r, i) {
     var bk = { 'prova-p': {} }; giorni.forEach(function (d) { bk['prova-p'][d] = { c: r[4], l: r[4] === 'P' ? '' : r[5] } });
-    agg('kid', 'prova-k' + i, { cog: r[0], nome: r[1], nas: (Number(giorni[0].slice(0, 4)) - r[2]) + '-01-1' + (i % 9), gr: 'prova-' + r[3], con: [{ chi: 'Mamma', tel: '333 555 01' + (10 + i), mail: 'genitore' + i + '@example.com' }], del: i % 2 ? [] : [{ nome: 'Carla Esempio', rel: 'Nonna', tel: '333 555 01' + (30 + i) }], all: r[7], note: '', ant: r[6] === 'A', post: r[6] === 'P', usc: r[2] > 9, nofoto: i === 5, bk: bk });
+    agg('kid', 'prova-k' + i, { cog: r[0], nome: r[1], nas: (Number(giorni[0].slice(0, 4)) - r[2]) + '-01-1' + (i % 9), gr: 'prova-' + r[3], con: [{ chi: 'Mamma', tel: '333 555 01' + (10 + i), mail: 'genitore' + i + '@example.com' }], del: i % 2 ? [] : [{ nome: 'Carla Esempio', rel: 'Nonna', tel: '333 555 01' + (30 + i) }], all: r[7], far: i === 4 ? 'Sciroppo di esempio, un cucchiaio dopo pranzo' : '', note: '', ant: r[6] === 'A', post: r[6] === 'P', usc: r[2] > 9, nofoto: i === 5, bk: bk });
   });
+  // due senza visita, uno con la visita scaduta e uno in scadenza
+  PROVA.forEach(function (r, i) { if (i !== 2 && i !== 6) agg('med', 'prova-k' + i, { ok: true, sc: Utilities.formatDate(new Date(ora + (i === 8 ? -20 : i === 3 ? 15 : 200) * 864e5), FUSO, 'yyyy-MM-dd') }) });
   push_(io, { ops: ops }); conBlocco_(function () { ACCESSI_PROVA.forEach(function (a) { scriviPersona_({ email: a[0], nome: a[1], ruolo: a[2] }, pw) }) });
   aggiornaFoglio();
   console.log('Accessi di prova, tutti con password ' + pw + ': sara@example.com (segreteria), rita@example.com (responsabile), marta@example.com e luca@example.com (istruttori)');
@@ -171,7 +173,10 @@ function push_(io, a) {
       if (vince) {
         var riga = [k, id, d, String(t), io.email, urto ? '1' : '', String(++seq), String(o.op)];
         if (v) { R[i] = riga; scrivi(i) } else { i = dove[k + '|' + id] = R.length; R.push(riga) }
-        if (k === 'kid' && d === '') via.push(id);
+        if (k === 'kid' && d === '') {
+          via.push(id); var m = dove['med|' + id];
+          if (m !== undefined && String(R[m][2]) !== '') { R[m] = ['med', id, '', String(t), io.email, '', String(++seq), casuale_()]; scrivi(m) }
+        }
       } else if (urto) { v[5] = '1'; v[6] = String(++seq); scrivi(i) }
       C.put('op_' + o.op, '1', 21600); storia.push([String(o.op), k, id, d, String(t), io.email, vince ? '1' : '', urto ? '1' : '']); fuori[i] = 1;
     });
@@ -200,12 +205,14 @@ function pull_(io, a) {
 
 // ---------- foglio leggibile, rifatto entro cinque minuti da ogni modifica
 function aggiornaFoglio() {
-  var P = PropertiesService.getScriptProperties(); if (P.getProperty('daRifare') !== '1') return;
+  var P = PropertiesService.getScriptProperties(); adesso = Utilities.formatDate(new Date(), FUSO, 'yyyy-MM-dd');
+  // anche una volta al giorno: cambiano i colori delle scadenze e il periodo in corso
+  if (P.getProperty('daRifare') !== '1' && P.getProperty('giornoFoglio') === adesso) return;
   // si legge con il blocco, si scrive senza: i telefoni non devono aspettare
   var righe = conBlocco_(function () { P.setProperty('daRifare', ''); return righe_(DATI, 8) });
   try {
-    var V = { period: [], group: [], kid: [] }, pres = {}, note = {};
-    righe.forEach(function (r) { if (r[2] === '') return; var x = rec_(r); if (x.kind === 'att') pres[x.id] = x.data.p; else if (x.kind === 'day') note[x.id] = x.data.t; else { x.data.id = x.id; V[x.kind].push(x.data) } });
+    var V = { period: [], group: [], kid: [] }, pres = {}, note = {}, vis = {};
+    righe.forEach(function (r) { if (r[2] === '') return; var x = rec_(r); if (x.kind === 'att') pres[x.id] = x.data.p; else if (x.kind === 'day') note[x.id] = x.data.t; else if (x.kind === 'med') vis[x.id] = x.data; else { x.data.id = x.id; V[x.kind].push(x.data) } });
     var oggi = Utilities.formatDate(new Date(), FUSO, 'yyyy-MM-dd'), pp = V.period.sort(function (a, b) { return a.days[0] < b.days[0] ? -1 : 1 });
     var per = pp.filter(function (p) { return p.days[p.days.length - 1] >= oggi })[0] || pp[pp.length - 1], gg = V.group.sort(function (a, b) { return a.ord - b.ord });
     var K = V.kid.sort(function (a, b) { return (a.cog + ' ' + a.nome).localeCompare(b.cog + ' ' + b.nome) }), nome = {}; gg.forEach(function (g) { nome[g.id] = g.name });
@@ -217,11 +224,11 @@ function aggiornaFoglio() {
     var slot = function (k, d) { return ((k.bk || {})[per.id] || {})[d] || {} }, cibo = function (k, d) { var s = slot(k, d); return s.c && s.c !== 'P' && P1[s.l] || '' };
     // un solo valore se è uguale in tutti i giorni, altrimenti giorno per giorno
     var pranzo = function (k) { var g = giorni.filter(function (d) { return cibo(k, d) }), u = g.map(function (d) { return cibo(k, d) }); return u.every(function (x) { return x === u[0] }) ? u[0] || '' : g.map(function (d) { return breve(d) + ' ' + cibo(k, d) }).join(', ') };
-    var testa = giorni.map(lungo).concat(['COGNOME', 'NOME', 'DATA'], giorni.map(breve), ['PRANZO', 'A / P', 'NOTE', 'FOTO', 'USCITA', 'DELEGHE', 'N. telefono', 'ALLERGIE', 'EMAIL', 'NOTE DEL GIORNO', 'GRUPPO']);
+    var testa = giorni.map(lungo).concat(['COGNOME', 'NOME', 'DATA'], giorni.map(breve), ['PRANZO', 'A / P', 'NOTE', 'FOTO', 'USCITA', 'DELEGHE', 'N. telefono', 'ALLERGIE', 'FARMACI', 'VISITA MEDICA', 'SCADENZA VISITA', 'EMAIL', 'NOTE DEL GIORNO', 'GRUPPO']);
     var tavola = function (id, nomeF, prev, qui) {
       var chi = K.filter(function (k) { return id === 'tutti' || giorni.some(function (d) { return prev(k, d) || qui(k, d) }) });
       return { id: id, nome: nomeF, giorni: id === 'tutti' ? 0 : giorni.length, bimbi: chi.length, testa: id === 'tutti' ? testa.slice(giorni.length) : testa, righe: chi.map(function (k) {
-        return (id === 'tutti' ? [] : giorni.map(function (d) { return qui(k, d) })).concat([k.cog, k.nome, k.nas || ''], giorni.map(function (d) { return slot(k, d).c || '' }), [pranzo(k), ap(k), k.note, k.nofoto ? 'NO' : '', si(k.usc), del(k), tel(k), k.all, mail(k),
+        return (id === 'tutti' ? [] : giorni.map(function (d) { return qui(k, d) })).concat([k.cog, k.nome, k.nas || ''], giorni.map(function (d) { return slot(k, d).c || '' }), [pranzo(k), ap(k), k.note, k.nofoto ? 'NO' : '', si(k.usc), del(k), tel(k), k.all, k.far, visita_(vis[k.id]), vis[k.id] && vis[k.id].sc ? vis[k.id].sc.split('-').reverse().join('/') : '', mail(k),
           giorni.filter(function (d) { return note[d + '|' + k.id] }).map(function (d) { return breve(d) + ': ' + note[d + '|' + k.id] }).join('; '), nome[k.gr] || '']);
       }), totali: id === 'tutti' ? null : giorni.map(function (d) { return chi.filter(function (k) { return qui(k, d) }).length }).concat(['PRESENTI', '', 'PREVISTI'], giorni.map(function (d) { return chi.filter(function (k) { return prev(k, d) }).length })) };
     };
@@ -233,8 +240,15 @@ function aggiornaFoglio() {
       tavole.push(tavola('pom', 'POME', function (k, d) { var c = slot(k, d).c; return !!c && c !== 'M' }, pres_('pom')));
     }
     tavole.push(tavola('tutti', 'TUTTI I BAMBINI'));
-    scriviTavole_(tavole, per);
+    scriviTavole_(tavole, per); P.setProperty('giornoFoglio', adesso);
   } catch (x) { P.setProperty('daRifare', '1'); throw x }
+}
+var COLORI_VISITA = { VALIDA: '#c6efce', 'IN SCADENZA': '#ffeb9c', SCADUTA: '#ffc7ce', 'DA FARE': '#ff8a80' };
+function visita_(v) {
+  if (!v || !v.ok) return 'DA FARE'; if (!v.sc) return 'FATTA';
+  var o = Utilities.formatDate(new Date(), FUSO, 'yyyy-MM-dd').split('-').map(Number), ultimo = new Date(Date.UTC(o[0], o[1] + 1, 0)).getUTCDate();
+  var oggi = new Date(Date.UTC(o[0], o[1] - 1, o[2])).toISOString().slice(0, 10), mese = new Date(Date.UTC(o[0], o[1], Math.min(o[2], ultimo))).toISOString().slice(0, 10);
+  return v.sc < oggi ? 'SCADUTA' : v.sc <= mese ? 'IN SCADENZA' : 'VALIDA';
 }
 /** Un testo che comincia con "=" o "+" resta testo, non diventa una formula. */
 function testo_(c) { c = c === undefined || c === null ? '' : String(c); return /^[=+@'-]/.test(c) ? "'" + c : c }
@@ -256,6 +270,8 @@ function scriviTavole_(tavole, per) {
       f.getRange(2, g + 3, h, 1).setNumberFormat('dd/mm/yyyy').setValues(x.righe.map(function (r) { return [/^\d{4}-\d\d-\d\d$/.test(r[g + 2]) ? r[g + 2] : ''] }));
       f.getRange(2, g + 4, h, n - g - 3).setNumberFormat('@').setValues(x.righe.map(function (r) { return r.slice(g + 3).map(testo_) }));
     }
+    var cv = x.testa.indexOf('VISITA MEDICA');
+    if (h) f.getRange(2, cv + 1, h, 2).setBackgrounds(x.righe.map(function (r) { var c = COLORI_VISITA[r[cv]] || null; return [c, c] }));
     f.getRange(1, 1, h + 1, n).createFilter();
     if (x.totali) f.getRange(h + 3, 1, 1, x.totali.length).setValues([x.totali]).setFontWeight('bold');
     f.getRange(1, 1).setNote((per ? per.name + '. ' : '') + 'Foglio scritto dalla app: le modifiche fatte qui si perdono.');
