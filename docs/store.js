@@ -2,7 +2,10 @@
 export const rec = new Map();          // 'tipo|id' -> {kind,id,data,ts,by,conflict,seq}
 export const st = { me: null, names: {}, out: 0, online: navigator.onLine, last: 0, needLogin: false, demo: false, rejected: 0 };
 const cfg = self.CENTRO || {};
-st.demo = !cfg.url;
+let scelta; try { scelta = localStorage.getItem('centro-prova') } catch {}
+st.linked = !!cfg.url; st.demo = !cfg.url || scelta === '1';
+// anche con il centro collegato si può aprire la prova con i nomi inventati, e tornare indietro: archivi separati
+export const trial = on => { try { on ? localStorage.setItem('centro-prova', '1') : localStorage.removeItem('centro-prova') } catch {} location.reload() };
 let db, stale = false, meta = {}, cb = () => {}, timer, busy = null;
 const chan = 'BroadcastChannel' in self ? new BroadcastChannel('centro') : null;
 const key = (k, i) => k + '|' + i;
@@ -29,6 +32,7 @@ async function read() {
 export async function open(onChange) {
   cb = onChange;
   await connect(); await read();
+  if (!st.demo && meta.auth && meta.url !== cfg.url) await wipe(); // il centro è passato a un altro foglio: si riparte da quello
   if (chan) chan.onmessage = async () => { if (document.hidden) return void (stale = true); await read(); cb() }; // una finestra nascosta non deve occupare l'archivio
   addEventListener('online', () => { st.online = true; cb(); sync() });
   addEventListener('offline', () => { st.online = false; cb() });
@@ -65,7 +69,7 @@ async function http(f, a, t) {
   if (j.err) throw new Denied(j.err);
   return j.r;
 }
-const keep = a => setMeta({ auth: a.token });
+const keep = a => setMeta({ auth: a.token, url: cfg.url });
 export async function rpc(f, a) {
   await ready(); meta.auth = await req(tx('readonly').objectStore('meta').get('auth')); // un'altra scheda può averlo rinnovato
   if (!meta.auth) throw new Denied('login');

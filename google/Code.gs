@@ -31,6 +31,44 @@ function configura() {
   } else console.log('Già configurato.');
 }
 
+// ---------- prova con dati inventati
+var PROVA = [['Abeti', 'Ginevra', 6, 'g1', 'G', 'm', 'P', 'Frutta secca'],
+  ['Abeti', 'Tobia', 4, 'g1', 'G', 'm', 'P', ''],
+  ['Brugnoli', 'Leandro', 7, 'g1', 'M', '', '', ''],
+  ['Calzavento', 'Mia', 5, 'g1', 'M', 'm', '', 'Lattosio'],
+  ['Dalcielo', 'Ettore', 8, 'g2', 'G', 'm', '', ''],
+  ['Fiordalba', 'Nina', 3, 'g1', 'M', '', 'A', ''],
+  ['Granelli', 'Oscar', 9, 'g2', 'M', '', '', 'Graminacee'],
+  ['Lunardelli', 'Zeno', 10, 'g2', 'G', 'm', '', ''],
+  ['Nevaio', 'Samuele', 8, 'g2', 'M', 's', '', ''],
+  ['Orsolini', 'Cloe', 5, 'g1', 'G', 'm', 'A', 'Uova'],
+  ['Rivabella', 'Dario', 10, 'g2', 'G', 's', 'P', ''],
+  ['Sorgente', 'Amelia', 6, 'g1', 'P', '', '', '']];
+var ACCESSI_PROVA = [['sara@example.com', 'Sara', 'admin'], ['rita@example.com', 'Rita', 'lead'], ['marta@example.com', 'Marta', 'staff'], ['luca@example.com', 'Luca', 'staff']];
+/** Prepara tutto e aggiunge bambini e accessi inventati, per provare senza dati veri. */
+function configuraProva() {
+  configura(); var io = { email: 'sara@example.com', nome: 'Sara', ruolo: 'admin' };
+  if (righe_(DATI, 8).some(function (r) { return r[0] === 'kid' && r[2] !== '' })) return console.log('Ci sono già dei bambini: non aggiungo quelli inventati.');
+  var pw = casuale_().slice(0, 8), giorni = [], ops = [], ora = Date.now(), agg = function (k, id, d) { ops.push({ op: casuale_(), kind: k, id: id, data: d, ts: ora, base: 1e9 }) };
+  for (var n = 0; n < 10; n++) giorni.push(Utilities.formatDate(new Date(ora + n * 864e5), FUSO, 'yyyy-MM-dd'));
+  agg('period', 'prova-p', { name: 'Periodo di prova', days: giorni }); agg('group', 'prova-g1', { name: 'Infanzia', ord: 1 }); agg('group', 'prova-g2', { name: 'Primaria', ord: 2 });
+  PROVA.forEach(function (r, i) {
+    var bk = { 'prova-p': {} }; giorni.forEach(function (d) { bk['prova-p'][d] = { c: r[4], l: r[4] === 'P' ? '' : r[5] } });
+    agg('kid', 'prova-k' + i, { cog: r[0], nome: r[1], nas: (Number(giorni[0].slice(0, 4)) - r[2]) + '-01-1' + (i % 9), gr: 'prova-' + r[3], con: [{ chi: 'Mamma', tel: '333 555 01' + (10 + i), mail: 'genitore' + i + '@example.com' }], del: i % 2 ? [] : [{ nome: 'Carla Esempio', rel: 'Nonna', tel: '333 555 01' + (30 + i) }], all: r[7], note: '', ant: r[6] === 'A', post: r[6] === 'P', usc: r[2] > 9, nofoto: i === 5, bk: bk });
+  });
+  push_(io, { ops: ops }); conBlocco_(function () { ACCESSI_PROVA.forEach(function (a) { scriviPersona_({ email: a[0], nome: a[1], ruolo: a[2] }, pw) }) });
+  aggiornaFoglio();
+  console.log('Accessi di prova, tutti con password ' + pw + ': sara@example.com (segreteria), rita@example.com (responsabile), marta@example.com e luca@example.com (istruttori)');
+}
+/** Toglie bambini e accessi inventati, lascia tutto il resto. */
+function svuotaProva() {
+  var R = righe_(DATI, 8).filter(function (r) { return r[2] !== '' }).map(rec_), mio = function (id) { return /(^|\|)prova-/.test(id) };
+  var resta = R.some(function (r) { return r.kind === 'kid' && !mio(r.id) }), ops = R.filter(function (r) { return mio(r.id) && !(resta && (r.kind === 'group' || r.kind === 'period')) }).map(function (r) { return { op: casuale_(), kind: r.kind, id: r.id, data: null, ts: Date.now(), base: 1e9 } });
+  for (var i = 0; i < ops.length; i += 200) push_({ email: 'sara@example.com', ruolo: 'admin' }, { ops: ops.slice(i, i + 200) });
+  conBlocco_(function () { ACCESSI_PROVA.forEach(function (a) { var p = trova_(persone_(true), a[0]); if (p) foglio_(PERSONE).deleteRow(p.riga) }); CacheService.getScriptCache().remove('persone') });
+  aggiornaFoglio(); console.log('Dati di prova tolti: ' + ops.length + (resta ? '. Periodo e gruppi di prova restano, perché ci sono altri bambini.' : ''));
+}
+
 // ---------- ingresso
 function doGet() { return json_({ ok: true, r: 'centro' }) }
 function doPost(e) {

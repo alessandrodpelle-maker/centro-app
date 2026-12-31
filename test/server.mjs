@@ -37,7 +37,7 @@ export async function start(port = 0) {
   await new Promise(r => api.listen(0, '127.0.0.1', r)); const exec = `http://127.0.0.1:${api.address().port}/exec`;
   const T = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', woff2: 'font/woff2', webmanifest: 'application/manifest+json' };
   const srv = http.createServer((q, s) => { const f = new URL(q.url, 'http://x').pathname.replace(/^\/centro\//, '') || 'index.html';
-    if (f === 'config.js') { s.writeHead(200, { 'content-type': T.js }); return s.end(`self.CENTRO={url:'${srv.demo ? '' : exec}'}`) }
+    if (f === 'config.js') { s.writeHead(200, { 'content-type': T.js }); return s.end(`self.CENTRO={url:'${srv.demo ? '' : srv.exec || exec}'}`) }
     try { const b = fs.readFileSync(new URL('../docs/' + f, import.meta.url)); s.writeHead(200, { 'content-type': T[f.split('.').pop()] }); s.end(b) } catch { s.writeHead(404); s.end() } });
   await new Promise(r => srv.listen(port, '127.0.0.1', r)); return { g, rpc, srv, exec, url: `http://127.0.0.1:${srv.address().port}/centro/` };
 }
