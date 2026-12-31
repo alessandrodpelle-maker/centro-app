@@ -80,11 +80,14 @@ const ICON = { app: ['Appello', 'M4 6l2 2 3-4M4 16l2 2 3-4M13 7h7M13 17h7'], bam
 const net = () => st.demo ? 'Prova' : st.needLogin ? 'Accedi' : !st.online ? (st.out ? 'Offline: ' + st.out : 'Offline') : st.out ? 'Invio: ' + st.out : 'In rete';
 const TEMI = { '': ['automatico, come il dispositivo', '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 010 18z" fill="currentColor"/>'], light: ['giorno', '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M5 19l1.4-1.4M17.6 6.4L19 5"/>'], dark: ['notte', '<path d="M20 14.5A8.5 8.5 0 119.5 4a7 7 0 0010.500 10.500z"/>'] };
 const temaBtn = () => { const [n, d] = TEMI[self.tema()] || TEMI['']; return `<button class="tm" data-a="tema" aria-label="Tema: ${n}. Tocca per cambiare" title="Tema: ${n}"><svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg></button>` };
+const COLORI = [['Azzurro', '#8ed1fc'], ['Blu', '#1f4fa3'], ['Verde', '#8fd9a8'], ['Turchese', '#0f7f86'], ['Lilla', '#cbb8f5'], ['Rosa', '#f7b3cf'], ['Rosso', '#c8372d'], ['Arancio', '#ffa95c'], ['Giallo', '#ffc52e'], ['Grigio', '#d5dae0']];
+const colBtn = () => '<button class="tm" data-a="colori" aria-label="Cambia il colore" title="Colore"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 100 18c1.500 0 2-1 2-2 0-1.500-1-1.500-1-2.500S14 15 15 15h2.500a3.500 3.500 0 003.500-3.500C21 6.500 17 3 12 3z"/><path d="M7.500 12h.01M9.500 7.500h.01M14.500 7.500h.01" stroke-width="3"/></svg></button>';
+const swatches = () => { const n = self.colore(); return COLORI.map(([t, c]) => `<button data-a="col" data-id="${c}" style="background:${c};color:${self.coppia(c)[1]}" aria-pressed="${c === n}">${t}</button>`).join('') };
 function draw(top) {
   if (!st.me) return loginView();
   refresh(); const p = per(), m = $('mn'), y = m.scrollTop, q = document.activeElement?.id === 'q', keep = [...document.querySelectorAll('.days,.tabs')].map(e => [e.className, e.scrollLeft]);
   $('hd').hidden = $('nv').hidden = false; m.className = '';
-  $('hd').innerHTML = `<div class="top"><button class="per" data-a="go" data-id="peri">${esc(p?.name || 'Nessun periodo')}</button>${temaBtn()}</div><div class="hr"><h1>${ICON[ui.v][0]}</h1><button data-a="acc" id="net" aria-pressed="${!st.demo && (!st.online || st.needLogin)}">${net()}</button><button data-a="acc">${esc(st.me.name.split(' ')[0])}</button></div>` + (p && (ui.v === 'app' || ui.v === 'rie') ? `<div class="days">${p.days.map(d => `<button data-a="day" data-id="${d}" aria-pressed="${d === ui.day}">${fm(d, { weekday: 'short' })}<b>${dt(d).getDate()}</b>${fm(d, { month: 'short' })}</button>`).join('')}</div>` : '');
+  $('hd').innerHTML = `<div class="top"><button class="per" data-a="go" data-id="peri">${esc(p?.name || 'Nessun periodo')}</button>${colBtn()}${temaBtn()}</div><div class="hr"><h1>${ICON[ui.v][0]}</h1><button data-a="acc" id="net" aria-pressed="${!st.demo && (!st.online || st.needLogin)}">${net()}</button><button data-a="acc">${esc(st.me.name.split(' ')[0])}</button></div>` + (p && (ui.v === 'app' || ui.v === 'rie') ? `<div class="days">${p.days.map(d => `<button data-a="day" data-id="${d}" aria-pressed="${d === ui.day}">${fm(d, { weekday: 'short' })}<b>${dt(d).getDate()}</b>${fm(d, { month: 'short' })}</button>`).join('')}</div>` : '');
   const gr = grab(); drawing = true; m.innerHTML = warn() + views[ui.v](); rows(); drawing = false; restore(gr); $('app').dataset.v = ui.v;
   $('nv').innerHTML = Object.entries(ICON).map(([i, [n, d]]) => `<button data-a="go" data-id="${i}" ${i === ui.v ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>${n}</button>`).join('');
   if (top) { m.scrollTop = 0; for (const e of document.querySelectorAll('.days,.tabs')) { const b = e.querySelector('[aria-pressed=true]'); if (b) e.scrollLeft = b.offsetLeft - e.clientWidth / 2 + 30 } }
@@ -134,7 +137,9 @@ const act = {
   kid: i => card(kid(i)), edit: i => form(kid(i)), new: () => G.length ? form() : toast('Crea prima un gruppo'), close, newper: pform, acc: account, people,
   per: i => { ui.per = i; ui.day = ''; ui.v = 'app'; draw(1) }, undo: () => { $('toast').hidden = true; undo && undo() },
   alld: v => { document.querySelectorAll(`#kf input[type=radio][value="${v}"]`).forEach(r => r.checked = true); lunch() },
-  tema: () => { const o = Object.keys(TEMI), v = o[(o.indexOf(self.tema()) + 1) % 3]; self.tema(v); document.querySelectorAll('.tm').forEach(b => b.outerHTML = temaBtn()); document.querySelector('.tm').focus(); toast('Tema: ' + TEMI[v][0]) },
+  colori: () => open(head('Colore') + `<div class="db"><div class="sw">${swatches()}</div><label class="pick"><input type="color" id="c-x" value="${self.colore()}">Scegli un altro colore</label><p class="mut">Vale solo su questo dispositivo. Con il tema notte il colore diventa più scuro.</p></div>`),
+  col: c => { self.colore(c); $('c-x').value = c; document.querySelector('.sw').innerHTML = swatches(); document.querySelector(`.sw [data-id="${c}"]`).focus() },
+  tema: () => { const o = Object.keys(TEMI), v = o[(o.indexOf(self.tema()) + 1) % 3]; self.tema(v); document.querySelectorAll('[data-a=tema]').forEach(b => b.outerHTML = temaBtn()); document.querySelector('[data-a=tema]').focus(); toast('Tema: ' + TEMI[v][0]) },
   dset: dayCode, dlun: dayLunch, dall: () => { if (!cel) return toast('Clicca prima un giorno nella tabella'); const { k, d } = cel; setDays(k, b => { const s = b[d]; for (const x of per().days) if (s) b[x] = { ...s }; else delete b[x] }, kid(k).nome + ': copiato su tutti i giorni') },
   cadd: () => { const n = document.querySelectorAll('.gen').length; $('cons').insertAdjacentHTML('beforeend', conRow({}, n)); $('cons').lastElementChild.querySelector('input').focus() },
   dadd: () => { $('dels').insertAdjacentHTML('beforeend', delRow({}, document.querySelectorAll('.dele').length)); $('dels').lastElementChild.querySelector('input').focus() },
@@ -147,7 +152,7 @@ const act = {
   upd: () => { navigator.serviceWorker.getRegistration().then(r => r?.waiting?.postMessage('aggiorna')) }
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) act[b.dataset.a](b.dataset.id) });
-document.addEventListener('input', e => { if (e.target.id === 'q') { ui.q = e.target.value; rows() } });
+document.addEventListener('input', e => { if (e.target.id === 'q') { ui.q = e.target.value; rows() } if (e.target.id === 'c-x') { self.colore(e.target.value); document.querySelector('.sw').innerHTML = swatches() } });
 document.addEventListener('change', e => { if (e.target.id === 'l-all') for (const d of per().days) $('l-' + d).value = e.target.value; if (e.target.closest('#kf')) lunch() });
 wide.onchange = () => draw();
 document.addEventListener('focusin', e => { const c = e.target.closest('.dc'); if (!c) return; cel = { k: c.dataset.k, d: c.dataset.d }; document.querySelectorAll('.dc.on').forEach(x => x.classList.remove('on')); c.classList.add('on') });
