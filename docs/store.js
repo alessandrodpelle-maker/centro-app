@@ -1,13 +1,27 @@
 // Dati sul telefono (IndexedDB), coda delle modifiche da inviare e sincronizzazione.
 export const rec = new Map();          // 'tipo|id' -> {kind,id,data,ts,by,conflict,seq}
-export const st = { me: null, names: {}, out: 0, online: navigator.onLine, last: 0, needLogin: false, demo: false, rejected: 0 };
+export const st = { me: null, names: {}, out: 0, altri: 0, c: 'c1', centri: [], online: navigator.onLine, last: 0, needLogin: false, demo: false, rejected: 0 };
 const cfg = self.CENTRO || {};
 let scelta; try { scelta = localStorage.getItem('centro-prova') } catch {}
 st.linked = !!cfg.url; st.demo = !cfg.url || scelta === '1';
 // anche con il centro collegato si può aprire la prova con i nomi inventati, e tornare indietro: archivi separati
 export const trial = on => { try { on ? localStorage.setItem('centro-prova', '1') : localStorage.removeItem('centro-prova') } catch {} location.reload() };
+// Più centri: ognuno ha il suo archivio sul telefono, così i dati non si mescolano. Le preferenze del dispositivo sono comuni.
+const pre = st.demo ? 'centro-prova' : 'centro', nomeDb = c => pre + (c === 'c1' ? '' : '-' + c);
+const LS = (k, v) => { k = pre + '-' + k; try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)) } catch {} return v ?? null };
+const scegli = c => { try { sessionStorage.setItem(pre + '-attivo', c) } catch {} LS('attivo', c) }; // ogni finestra resta sul suo centro
+{ let s; try { s = sessionStorage.getItem(pre + '-attivo') } catch {} st.c = s || LS('attivo') || 'c1' }
+export const cname = () => st.centri.find(c => c.id === st.c)?.name || '';
+// cambiare centro ricarica la pagina: nessuna richiesta in corso può finire nell'archivio sbagliato
+export const center = c => { if (c === st.c || !st.centri.some(x => x.id === c)) return; scegli(c); try { sessionStorage.setItem('centro-cambio', '1') } catch {} location.reload() };
+export const setCenter = async (id, name) => {
+  if (!st.demo) { st.centri = LS('elenco', await rpc('set_center', { ...(id && { id }), name })); return cb() }
+  const l = tutti(); if (l.some(c => c.id !== id && c.name.toLowerCase() === name.toLowerCase())) throw new Error('doppio');
+  id ? l.find(c => c.id === id).name = name : l.push({ id: 'c' + (l.length + 1), name }); LS('elenco', l); demoMe(); cb();
+};
+const auth = () => LS('auth')?.token;
 let db, stale = false, meta = {}, cb = () => {}, timer, busy = null;
-const chan = 'BroadcastChannel' in self ? new BroadcastChannel('centro') : null;
+let chan; const apriCanale = () => { chan && chan.close(); chan = 'BroadcastChannel' in self ? new BroadcastChannel(nomeDb(st.c)) : null; if (chan) chan.onmessage = async () => { if (document.hidden) return void (stale = true); await read(); cb() } }; // una finestra nascosta non deve occupare l'archivio
 const key = (k, i) => k + '|' + i;
 const uid = () => crypto.randomUUID();
 export const newId = () => uid().slice(0, 13);
@@ -15,25 +29,27 @@ export const newId = () => uid().slice(0, 13);
 const req = r => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error) });
 const done = t => new Promise((ok, no) => { t.oncomplete = ok; t.onerror = t.onabort = () => no(t.error) });
 const tx = m => db.transaction(['rec', 'out', 'meta'], m);
+const apri = c => { const r = indexedDB.open(nomeDb(c), 1); r.onupgradeneeded = () => { for (const s of ['rec', 'out', 'meta']) r.result.createObjectStore(s) }; return req(r) };
 // Il sistema può chiudere l'archivio mentre l'app è in secondo piano: si riapre da solo.
-const connect = async () => { const r = indexedDB.open('centro' + (st.demo ? '-prova' : ''), 1); r.onupgradeneeded = () => { for (const s of ['rec', 'out', 'meta']) r.result.createObjectStore(s) }; db = await req(r); db.onclose = () => db = null; db.onversionchange = () => { db.close(); db = null } };
+const connect = async () => { db = await apri(st.c); db.onclose = () => db = null; db.onversionchange = () => { db.close(); db = null } };
 const ready = async () => { try { db.transaction('meta') } catch { await connect() } };
 const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('attesa')), ms))]);
 const setMeta = async o => { Object.assign(meta, o); await ready(); const t = tx('readwrite'); for (const k in o) t.objectStore('meta').put(o[k], k); await done(t) };
 
-const count = async () => st.out = await req(tx('readonly').objectStore('out').count());
+const attese = (c, n) => { const a = LS('attesa') || {}; if (n !== undefined) { if (n) a[c] = n; else delete a[c]; LS('attesa', a) } st.altri = Object.entries(a).reduce((t, [k, v]) => t + (k === st.c ? 0 : v), 0) };
+const count = async () => { st.out = await req(tx('readonly').objectStore('out').count()); if (!st.demo) attese(st.c, st.out) };
 async function read() {
   await ready();
   const t = tx('readonly'), [rs, n, mk, mv] = await Promise.all([req(t.objectStore('rec').getAll()), req(t.objectStore('out').count()), req(t.objectStore('meta').getAllKeys()), req(t.objectStore('meta').getAll())]);
   rec.clear(); rs.forEach(r => rec.set(key(r.kind, r.id), r));
   meta = {}; mk.forEach((k, i) => meta[k] = mv[i]);
-  st.out = n; st.me = (st.demo ? demoMe() : meta.me) || null; if (!st.demo) st.names = meta.names || {}; st.last = meta.last || 0; st.sheet = meta.sheet; st.needLogin = !st.demo && !!st.me && !meta.auth;
+  st.out = n; st.me = (st.demo ? demoMe() : meta.me || LS('io')) || null; if (!st.demo) { st.names = meta.names || {}; st.centri = LS('elenco') || []; attese(st.c, n) } st.last = meta.last || 0; st.sheet = meta.sheet; st.needLogin = !st.demo && !!st.me && !auth();
 }
 export async function open(onChange) {
   cb = onChange;
   await connect(); await read();
-  if (!st.demo && meta.auth && meta.url !== cfg.url) await wipe(); // il centro è passato a un altro foglio: si riparte da quello
-  if (chan) chan.onmessage = async () => { if (document.hidden) return void (stale = true); await read(); cb() }; // una finestra nascosta non deve occupare l'archivio
+  if (!st.demo && auth() && LS('auth').url !== cfg.url) await wipe(); // il centro è passato a un altro foglio: si riparte da quello
+  apriCanale();
   addEventListener('online', () => { st.online = true; cb(); sync() });
   addEventListener('offline', () => { st.online = false; cb() });
   document.addEventListener('visibilitychange', async () => { if (document.hidden) return; if (stale) { stale = false; await read(); cb() } sync() });
@@ -55,25 +71,24 @@ export async function put(list) {
     for (const [k, n, base] of w) { R.put(n, k); if (!st.demo) { const g = O.get(k); g.onsuccess = () => O.put({ op: uid(), kind: n.kind, id: n.id, data: n.data, ts: n.ts, base: g.result ? g.result.base : base }, k) } }
     await end; await count(); chan && chan.postMessage(1); cb(); clearTimeout(timer); timer = setTimeout(sync, 500);
   };
-  await within(save(), 4000);
+  st.saving = (st.saving || 0) + 1; const p = save().finally(() => st.saving--); await within(p, 4000);
 }
 
 class Net extends Error {}
 class Denied extends Error {}
 // Il foglio Google del centro risponde a un solo indirizzo. Testo semplice: così il browser non fa la richiesta preliminare, che Google rifiuta.
-async function http(f, a, t) {
-  let r, j; const c = new AbortController(), w = setTimeout(() => c.abort(), 45000);
-  try { r = await fetch(cfg.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ f, a, t }), signal: c.signal }); j = await r.json().catch(() => null) }
+async function http(f, a, t, c) {
+  let r, j; const x = new AbortController(), w = setTimeout(() => x.abort(), 45000);
+  try { r = await fetch(cfg.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ f, a, t, c }), signal: x.signal }); j = await r.json().catch(() => null) }
   catch { throw new Net('rete') } finally { clearTimeout(w) }
   if (!j || j.err === 'server') throw new Net('server');
   if (j.err) throw new Denied(j.err);
   return j.r;
 }
-const keep = a => setMeta({ auth: a.token, url: cfg.url });
-export async function rpc(f, a) {
-  await ready(); meta.auth = await req(tx('readonly').objectStore('meta').get('auth')); // un'altra scheda può averlo rinnovato
-  if (!meta.auth) throw new Denied('login');
-  return http(f, a, meta.auth);
+const keep = a => LS('auth', { token: a.token, url: cfg.url });
+export async function rpc(f, a, c = st.c) {
+  const t = auth(); if (!t) throw new Denied('login'); // un'altra scheda può averlo rinnovato
+  return http(f, a, t, c);
 }
 export const password = async (vecchia, nuova) => keep(await rpc('my_password', { vecchia, nuova }));
 
@@ -87,6 +102,28 @@ async function merge(records, extra, sent) {
   for (const k in extra) { meta[k] = extra[k]; t.objectStore('meta').put(extra[k], k) }
   await end; await count();
 }
+// Un altro centro della stessa persona: invia ciò che è rimasto in attesa e tiene pronti i dati per quando manca la rete.
+async function altro(c) {
+  const d = await apri(c); d.onversionchange = () => d.close();
+  try {
+    const m = k => req(d.transaction('meta').objectStore('meta').get(k)); let since = await m('seq') || 0;
+    const salva = async (records, extra, sent = []) => { const t = d.transaction(['rec', 'out', 'meta'], 'readwrite'), R = t.objectStore('rec'), O = t.objectStore('out'), end = done(t);
+      for (const [k, op] of sent) { const g = O.get(k); g.onsuccess = () => { if (g.result && g.result.op === op) O.delete(k) } }
+      for (const r of records) { const k = key(r.kind, r.id), g = O.get(k); g.onsuccess = () => { if (!g.result) R.put(r, k) } }
+      for (const k in extra) t.objectStore('meta').put(extra[k], k); await end };
+    for (let i = 0; i < 50; i++) {
+      const O = d.transaction('out').objectStore('out'), [ks, vs] = await Promise.all([req(O.getAllKeys(null, 200)), req(O.getAll(null, 200))]); if (!ks.length) break;
+      const a = await rpc('push', { ops: vs }, c); st.rejected += a.rejected.length; if (a.rejected.length) since = 0; await salva(a.records, {}, ks.map((k, j) => [k, vs[j].op]));
+    }
+    const p = await rpc('pull', { since }, c); await salva(p.records, { seq: p.seq, me: p.me, names: p.names, sheet: p.sheet || '', last: Date.now(), skew: p.now - Date.now() });
+    attese(c, await req(d.transaction('out').objectStore('out').count())); if (chan) { const x = new BroadcastChannel(nomeDb(c)); x.postMessage(1); x.close() }
+  } finally { d.close() }
+}
+const visti = new Set();
+const altri = async () => { for (const c of st.centri) if (c.id !== st.c && (!visti.has(c.id) || LS('attesa')?.[c.id])) { const f = () => altro(c.id); await (navigator.locks ? navigator.locks.request('centro-sync-' + nomeDb(c.id), f) : f()); visti.add(c.id) } };
+const svuota = async c => { const d = c === st.c ? (await ready(), db) : await apri(c), t = d.transaction(['rec', 'out', 'meta'], 'readwrite'), end = done(t); for (const s of ['rec', 'out', 'meta']) t.objectStore(s).clear(); await end; if (c !== st.c) d.close(); attese(c, 0) };
+// la segreteria ha tolto l'accesso a questo centro: i suoi dati spariscono dal telefono e si passa a un altro
+async function perso() { await svuota(st.c); const l = await rpc('centri', {}); if (!l.length) throw new Denied('not_member'); LS('elenco', l); scegli(l[0].id); location.reload() }
 async function run() {
   if (st.demo || !st.me || st.needLogin) return;
   try {
@@ -99,23 +136,28 @@ async function run() {
       if (a.rejected.length) meta.seq = 0; // riprende dal server ciò che è stato rifiutato
     }
     const p = await rpc('pull', { since: meta.seq || 0 });
+    const via = (LS('elenco') || []).filter(c => !p.centri.some(x => x.id === c.id)); st.centri = LS('elenco', p.centri); LS('io', p.me); for (const c of via) await svuota(c.id);
     await merge(p.records, { seq: p.seq, me: p.me, names: p.names, sheet: p.sheet || '', last: Date.now(), skew: p.now - Date.now() });
     st.me = p.me; st.names = p.names; st.sheet = p.sheet; st.last = meta.last; st.online = true;
-    chan && chan.postMessage(1);
+    chan && chan.postMessage(1); cb(); await altri();
   } catch (e) {
+    if (e.message === 'centro') return perso().catch(async x => { if (x.message === 'not_member') { await wipe(); st.removed = true; cb() } });
     if (e instanceof Net) st.online = false;
     else if (e.message === 'not_member') { await wipe(); st.removed = true } // accesso tolto: via i dati dal telefono
-    else if (e.message === 'login') { await setMeta({ auth: null }); st.needLogin = true }
+    else if (e.message === 'login') { LS('auth', null); st.needLogin = true }
     else if (!(e instanceof Denied)) throw e;
   }
   cb();
 }
-export const sync = () => busy ||= (navigator.locks ? navigator.locks.request('centro-sync', run) : run()).finally(() => busy = null);
+export const sync = () => busy ||= (navigator.locks ? navigator.locks.request('centro-sync-' + nomeDb(st.c), run) : run()).finally(() => busy = null);
 
 export async function login(email, password) {
   const a = await http('login', { email, password }), mail = email.trim().toLowerCase();
-  if (st.me && st.me.email !== mail) { if (st.out) throw new Denied('altro'); await wipe() }
-  await keep(a); st.needLogin = false; st.removed = false;
+  if (st.me && st.me.email !== mail) { if (st.out + st.altri) throw new Denied('altro'); await wipe() }
+  if (busy) await busy; keep(a); st.centri = LS('elenco', a.centri);
+  if (!a.centri.length) { LS('auth', null); throw new Denied('not_member') }
+  if (!a.centri.some(c => c.id === st.c)) { st.c = a.centri[0].id; scegli(st.c); db && db.close(); db = null; await connect(); await read(); apriCanale() }
+  st.needLogin = false; st.removed = false;
   if (!st.me) { st.me = { email: mail, name: mail, role: 'staff' } }
   await sync();
   if (!st.me) throw new Denied('not_member');
@@ -123,19 +165,22 @@ export async function login(email, password) {
 }
 export async function wipe() {
   if (st.demo) { demoId = ''; try { localStorage.removeItem('centro-ruolo') } catch {} }
-  await ready();
-  const t = tx('readwrite'); for (const s of ['rec', 'out', 'meta']) t.objectStore(s).clear(); await done(t);
-  rec.clear(); meta = {}; Object.assign(st, { me: null, names: {}, out: 0, last: 0, needLogin: false }); chan && chan.postMessage(1);
+  for (const c of new Set([st.c, 'c1', ...(LS('elenco') || (st.demo ? tutti() : [])).map(c => c.id), ...Object.keys(LS('attesa') || {})])) await svuota(c);
+  for (const k of ['elenco', 'attesa', 'io', 'auth', 'attivo']) LS(k, null); try { sessionStorage.removeItem(pre + '-attivo') } catch {} visti.clear();
+  rec.clear(); meta = {}; Object.assign(st, { me: null, names: {}, out: 0, altri: 0, centri: [], last: 0, needLogin: false }); chan && chan.postMessage(1);
 }
-export const logout = async () => { const t = meta.auth; await wipe(); if (t) http('logout', {}, t).catch(() => {}); cb() };
+export const logout = async () => { const t = auth(); await wipe(); if (t) http('logout', {}, t).catch(() => {}); cb() };
 // Prova: ingressi simulati, stessi dati per tutti. null = torna alla schermata d'ingresso.
-export const DEMO = { sara: ['Sara', 'admin'], rita: ['Rita', 'lead'], marta: ['Marta', 'staff'] };
+export const DEMO = { sara: ['Sara', 'admin'], rita: ['Rita', 'lead', ['c1']], paolo: ['Paolo', 'lead', ['c2']], marta: ['Marta', 'staff', ['c1', 'c2']] };
+const tutti = () => LS('elenco') || [{ id: 'c1', name: 'Zanè' }, { id: 'c2', name: 'Piovene' }], suoi = i => tutti().filter(c => !DEMO[i]?.[2] || DEMO[i][2].includes(c.id));
+export const demoCenters = i => suoi(i).map(c => c.name).join(' e ');
 // Il ruolo di prova sta in localStorage: cambiarlo non dipende dall'archivio dei dati.
 let demoId; const who = i => DEMO[i] ? { email: i, name: DEMO[i][0], role: DEMO[i][1] } : null;
-const demoMe = () => { st.names = { prova: 'Sara' }; for (const k in DEMO) st.names[k] = DEMO[k][0]; try { demoId = localStorage.getItem('centro-ruolo') ?? demoId } catch {} return who(demoId) || (demoId === undefined && meta.me ? who(meta.me.email) || who('sara') : null) };
+const demoMe = () => { st.names = { prova: 'Sara' }; for (const k in DEMO) if (!DEMO[k][2] || DEMO[k][2].includes(st.c)) st.names[k] = DEMO[k][0]; try { demoId = localStorage.getItem('centro-ruolo') ?? demoId } catch {} st.centri = suoi(demoId || 'sara'); return who(demoId) || (demoId === undefined && meta.me ? who(meta.me.email) || who('sara') : null) };
 export function demoAs(id, rows) {
   demoId = id || ''; try { localStorage.setItem('centro-ruolo', demoId) } catch {}
-  let p; if (id && !rec.size) { st.me = who('sara'); p = put(rows) }
+  if (id && !suoi(id).some(c => c.id === st.c)) { scegli(suoi(id)[0].id); try { sessionStorage.setItem('centro-cambio', '1') } catch {} location.reload(); return 'altrove' }
+  st.centri = suoi(id || 'sara'); let p; if (id && !rec.size && rows.length) { st.me = who('sara'); p = put(rows) }
   st.me = who(demoId); chan && chan.postMessage(1); return p;
 }
 // Chiede al browser di non cancellare i dati. false = potrebbe cancellarli (es. Brave con pulizia alla chiusura).

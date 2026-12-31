@@ -1,6 +1,6 @@
 // Tema (giorno, notte, automatico) e colore: applicati prima di disegnare la pagina, per evitare lampi.
 {
-  const AZZURRO = '#8ed1fc', scuro = matchMedia('(prefers-color-scheme:dark)');
+  const BASE = '#ffffff', scuro = matchMedia('(prefers-color-scheme:dark)');
   const leggi = k => { try { return localStorage.getItem(k) || '' } catch { return self['_' + k] || '' } };
   const scrivi = (k, v) => { self['_' + k] = v; try { localStorage.setItem(k, v) } catch {} };
   const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), hex = a => '#' + a.map(x => Math.round(x).toString(16).padStart(2, '0')).join('');
@@ -22,7 +22,7 @@
     r.style.setProperty('--sun', sun); r.style.setProperty('--on', on); document.querySelector('meta[name=theme-color]').content = sun;
   };
   self.tema = v => { if (v !== undefined) { scrivi('centro-tema', v); applica() } return leggi('centro-tema') };
-  self.colore = v => { if (v !== undefined) { scrivi('centro-colore', v); applica() } const c = leggi('centro-colore'); return /^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : AZZURRO };
+  self.colore = v => { if (v !== undefined) { scrivi('centro-colore', v); applica() } const c = leggi('centro-colore'); return /^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : BASE };
   self.testo = v => { if (v !== undefined) { scrivi('centro-testo', v); applica() } const t = leggi('centro-testo'); return ZOOM[t] ? t : '' }; self.ZOOM = ZOOM;
   self.coppia = coppia; self.contrasto = contrasto;
   applica(); scuro.addEventListener('change', applica);

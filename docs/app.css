@@ -140,3 +140,6 @@ header,.dh{border-bottom:1px solid var(--line)}.tag.n,.pcard[aria-pressed=true]{
 .hr .per{display:flex;align-items:center;gap:6px;text-decoration:none}.per svg{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}.per span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-decoration:underline;text-underline-offset:3px}
 .us small{display:block;font-size:calc(13px*var(--z,1));color:var(--mut)}
 #tbs .tm{margin:0;color:var(--ink);background:var(--soft)}#tbs .tm:disabled{opacity:.25}#tbs .btn{margin-top:10px}#tbs .dr{flex-wrap:nowrap}#tbs .dr>span:first-child{flex:1}
+.cens{display:flex;gap:6px;margin:0 -16px 8px;padding:3px 16px;overflow-x:auto;scrollbar-width:none}.cens button,.cens b{flex:1 0 auto;min-height:44px;padding:0 14px;border-radius:14px;border:2px solid var(--on);font:600 calc(18px*var(--z,1))/1.1 Fredoka,sans-serif}.cens b{flex:none;border:0;padding:0;min-height:0;font-size:calc(20px*var(--z,1))}.cens [aria-pressed=true]{background:var(--on);color:var(--sun)}
+.dh h2 small{display:block;font:700 calc(14px*var(--z,1))/1.2 "Nunito Sans",sans-serif}.cf{margin-bottom:8px}.mc{border:0;padding:0;margin:0 0 12px}.mc legend{font-weight:700;padding:0}
+@media(min-width:1000px){.cens{margin-inline:-28px;padding-inline:28px}.cens button{flex:none;min-width:160px}}
