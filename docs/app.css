@@ -60,7 +60,7 @@ label.f{display:block;font-weight:700;margin-top:13px}label.f .in,label.f select
 .dr{display:flex;align-items:center;gap:10px;padding:5px 0;border-bottom:1px solid var(--line)}.dr>span{flex:1;font-weight:600}
 .seg{display:flex;gap:4px}.seg label,.seg button{position:relative;display:grid;place-items:center;width:46px;height:44px;border-radius:12px;background:var(--soft);font-weight:800;padding:0}.seg input{position:absolute;inset:0;opacity:0;margin:0;width:100%;height:100%}.seg label:has(:checked){background:var(--go);color:var(--gotx)}.seg label:has(:focus-visible){outline:3px solid var(--go);outline-offset:2px}
 .err{color:var(--red);font-weight:700}
-#toast{position:absolute;left:12px;right:12px;bottom:76px;background:var(--ink);color:var(--bg);border-radius:14px;padding:4px 8px 4px 16px;display:flex;align-items:center;min-height:52px}#toast[hidden]{display:none}#toast span{flex:1}#toast button{font-weight:800;padding:0 12px;text-decoration:underline}
+#toast{position:absolute;left:12px;right:12px;bottom:76px;background:var(--ink);color:var(--bg);border-radius:14px;padding:4px 8px 4px 16px;display:flex;align-items:center;min-height:52px}#toast[hidden]{display:none}#toast span{flex:1;min-width:0;overflow-wrap:anywhere;padding:4px 0}#toast button{flex:none}#toast button{font-weight:800;padding:0 12px;text-decoration:underline}
 @media(min-width:620px){dialog{max-width:620px;margin:0 auto}}
 @media(prefers-reduced-motion:no-preference){.bar i{transition:width .2s}}
 .con{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;padding:4px 14px 14px}.con legend{font-weight:700;padding:0 6px}
