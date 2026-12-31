@@ -234,7 +234,7 @@ function push_(io, a) {
     ops.forEach(function (o) {
       var k = String(o.kind), id = String(o.id), d = o.data === null || o.data === undefined ? '' : JSON.stringify(o.data);
       var i = dove[k + '|' + id], v = i === undefined ? null : R[i];
-      var puo = k === 'rep' ? !v || String(v[4]) === io.email || (d === '' && io.ruolo !== 'staff') : io.ruolo === 'admin' || (io.ruolo === 'lead' && (k === 'kid' || k === 'att' || k === 'day' || k === 'room' || k === 'use' || k === 'duty')) || (k === 'att' && d !== '') || k === 'use';
+      var puo = k === 'rep' ? !v || String(v[4]) === io.email || (d === '' && io.ruolo !== 'staff') : io.ruolo === 'admin' || (io.ruolo === 'lead' && (k === 'kid' || k === 'att' || k === 'day' || k === 'use')) || (k === 'att' && d !== '') || k === 'use';
       if (TIPI.indexOf(k) < 0 || !/^[\w|.:@+-]{1,200}$/.test(id) || !/^[\w-]{8,60}$/.test(String(o.op)) || d.length > 45000 || !puo) { no.push(o.op); if (dove[k + '|' + id] !== undefined) fuori[dove[k + '|' + id]] = 1; return }
       if (v && (String(v[7]) === String(o.op) || C.get('op_' + o.op))) { fuori[i] = 1; return }
       var t = Math.min(Number(o.ts) || 0, ora + 5000), visto = v && Number(o.base || 0) >= Number(v[6]);
