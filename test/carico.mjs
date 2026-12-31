@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 alessandrodpelle-maker
 // Carico: due centri con 150 bambini ciascuno, periodo di otto settimane già pieno, dieci dispositivi. Uso: node test/carico.mjs
 import { chromium } from 'playwright-core'; import assert from 'node:assert'; import fs from 'node:fs'; import { start } from './server.mjs';
 const N = 150, s = await start(), iso = n => { const d = new Date(); d.setHours(12); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv') }, days = []; for (let i = -53; days.length < 40; i++) { const w = new Date(iso(i) + 'T12:00').getDay(); if (w && w < 6 || !i) days.push(iso(i)) }

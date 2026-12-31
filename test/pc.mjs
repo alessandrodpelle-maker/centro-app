@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 alessandrodpelle-maker
 import { chromium } from 'playwright-core'; import assert from 'node:assert'; import fs from 'node:fs'; import { start } from './server.mjs';
 const s = await start(), b = await chromium.launch({ executablePath: fs.existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined }), now = Date.now(), d0 = new Date(), iso = n => { const d = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') }, days = [0, 1, 2, 3, 4].map(iso);
 const push = (m, ...o) => s.rpc(m, 'push', { ops: o.map(([kind, id, data]) => ({ op: crypto.randomUUID(), kind, id, data, ts: now, base: 1e9 })) }), kids = async () => (await s.rpc('seg@example.com', 'pull', { since: 0 })).records.filter(r => r.kind === 'kid' && r.data);

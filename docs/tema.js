@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 alessandrodpelle-maker
 // Tema (giorno, notte, automatico) e colore: applicati prima di disegnare la pagina, per evitare lampi.
 {
   const BASE = '#ffffff', scuro = matchMedia('(prefers-color-scheme:dark)');

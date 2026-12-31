@@ -3,7 +3,8 @@ Web app installabile (Android, iPhone, computer) per le presenze di un piccolo c
 
 - `docs/` sito statico, pubblicato con GitHub Pages (cartella /docs). `config.js` vuoto = modalità prova con dati inventati sul telefono.
 - `google/Code.gs` parte che sta nel foglio Google del centro (Estensioni > Apps Script). `configura` prepara tutto; poi si pubblica come app web, eseguita come proprietario, accesso "Chiunque". L'indirizzo che finisce con `/exec` va in `docs/config.js`.
-  - File leggibile: stessi elenchi e colonne del vecchio Excel, riscritto entro cinque minuti da ogni modifica. Non si modifica a mano.
+  - File leggibile, riscritto entro cinque minuti da ogni modifica. Non si modifica a mano. Prima i fogli del file dei centri estivi, con le stesse colonne (ACCOGLIENZA, gruppi, SACCO, MENSA, POME A, POME B, PISCINA) e la settimana in corso; dopo, un foglio per ogni aggiunta della app (visite mediche, allergie e farmaci, contatti, tutti i giorni, pasti, note, segnalazioni, spazi).
+  - Regola: nessuna colonna nostra nei fogli di base; ogni aggiunta futura va in un foglio a parte, in fondo, con cognome e nome per primi. Se cambia la forma dei fogli, cambiare `FORMA`.
   - Archivio tecnico separato: modifiche, storico, accessi (password solo come impronta). Non va condiviso.
   - `configuraProva` aggiunge bambini e accessi inventati, `svuotaProva` li toglie.
   - Cambiando indirizzo in `config.js` (per esempio dall'account di prova a quello del centro) i telefoni cancellano i dati del vecchio foglio e chiedono di nuovo l'accesso. La prova con nomi inventati resta apribile dalla schermata d'ingresso.
@@ -15,3 +16,14 @@ Web app installabile (Android, iPhone, computer) per le presenze di un piccolo c
 
 Non provato su iPhone reale. Mancano: importazione Excel, cancellazione automatica a fine periodo.
 Mai mettere dati reali nel codice o nel repository.
+
+## Licenza
+Copyright (C) 2026 alessandrodpelle-maker
+
+Questo programma è software libero: puoi ridistribuirlo e modificarlo secondo i termini della GNU Affero General Public License pubblicata dalla Free Software Foundation, versione 3 o, a tua scelta, qualsiasi versione successiva (AGPL-3.0-or-later). È distribuito senza alcuna garanzia. Testo completo in [LICENSE](LICENSE).
+
+**Versioni precedenti.** L'autore, alessandrodpelle-maker, concede sotto AGPL-3.0-or-later anche tutte le versioni precedenti di questo programma presenti nella cronologia di questo repository, a partire dalla prima, comprese quelle che non contengono il file LICENSE. La voce `"license": "ISC"` che compariva in `package.json` era il valore inserito in automatico da npm, non una scelta dell'autore, e questa dichiarazione la sostituisce.
+
+Non rientrano in questa licenza:
+- i caratteri Fredoka (`docs/fredoka.woff2`) e Nunito Sans (`docs/nunito.woff2`), con SIL Open Font License 1.1: [Fredoka](docs/OFL-fredoka.txt), [Nunito Sans](docs/OFL-nunito-sans.txt);
+- lo stemma Virtus (`docs/virtus-*.png`), marchio della società: chi riusa il codice deve sostituirlo con il proprio.

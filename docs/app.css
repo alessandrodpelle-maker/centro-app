@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 alessandrodpelle-maker */
 @font-face{font-family:Fredoka;src:url(fredoka.woff2);font-weight:300 700;font-display:swap}
 @font-face{font-family:"Nunito Sans";src:url(nunito.woff2);font-weight:200 1000;font-display:swap}
 .dr.w{flex-wrap:wrap}.dr.w select{min-height:44px;padding:4px 10px}.dr.w select:disabled{display:none}

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 alessandrodpelle-maker
 // Spazi: turni, dove sei adesso, libero/occupato, sovrapposizioni, copia, ruoli, foglio.
 import { chromium } from 'playwright-core'; import assert from 'node:assert'; import fs from 'node:fs'; import { start } from './server.mjs';
 const s = await start(), b = await chromium.launch({ executablePath: fs.existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined }), iso = n => { const d = new Date(); d.setHours(12); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv') }, days = [0, 1, 2, 3].map(iso);

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 alessandrodpelle-maker
 // Periodo lungo: striscia con la settimana, calendario, altri periodi, ritorno a oggi, schermo intero.
 import { chromium } from 'playwright-core'; import assert from 'node:assert'; import fs from 'node:fs'; import { start } from './server.mjs';
 const data = async (p, id, v) => { const [y, m, d] = v.split('-').map(Number); for (const [k, x] of [['d', d], ['m', m], ['y', y]]) { const e = p.locator(`.dp:has(#${id}) [data-dp=${k}]`); if (k === 'y') { await e.fill(String(x)); await e.blur() } else await e.selectOption(String(x)) } };

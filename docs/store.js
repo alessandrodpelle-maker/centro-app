@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 alessandrodpelle-maker
 // Dati sul telefono (IndexedDB), coda delle modifiche da inviare e sincronizzazione.
 export const rec = new Map();          // 'tipo|id' -> {kind,id,data,ts,by,conflict,seq}
 export const st = { me: null, names: {}, out: 0, altri: 0, c: 'c1', centri: [], online: navigator.onLine, last: 0, needLogin: false, demo: false, rejected: 0 };

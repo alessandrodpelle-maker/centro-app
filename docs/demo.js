@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 alessandrodpelle-maker
 // Dati inventati per la modalità prova.
 export function demoRows(iso, c = 'c1') {
   // un centro nuovo parte vuoto, con due gruppi e gli spazi di partenza

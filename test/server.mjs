@@ -1,10 +1,11 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 alessandrodpelle-maker
 // Finto Google per le prove: Code.gs vero, servizi Google simulati in memoria.
 import http from 'node:http'; import fs from 'node:fs'; import vm from 'node:vm'; import crypto from 'node:crypto';
 export function google() {
   let nid = 1; const fogli = [], props = {}, cache = {}, trig = [], log = [], uso = { celle: 0, chiamate: 0, prop: 0 }, bytes = b => [...b].map(x => x > 127 ? x - 256 : x);
   const err = m => { throw new Error('Google: ' + m) };
   class Foglio { constructor(n) { this.n = n; this.id = nid++; this.v = []; this.at = {}; this.R = 1000; this.C = 26; this.nasc = false }
-    getName() { return this.n } setName(n) { this.n = n } getSheetId() { return this.id } hideSheet() { this.nasc = true } getMaxRows() { return this.R } getMaxColumns() { return this.C } setFrozenRows(n) { this.fr = n } setRowHeights(r, n, h) { if (r + n - 1 > this.R) err('righe'); this.alte = [r, n, h] } setFrozenColumns(n) { this.ferme = n } getFrozenColumns() { return this.ferme || 0 } setColumnWidth(i, w) { if (i > this.C) err('colonna'); (this.larghe ||= [])[i - 1] = w }
+    getName() { return this.n } setName(n) { this.n = n } getSheetId() { return this.id } hideSheet() { this.nasc = true } getMaxRows() { return this.R } getMaxColumns() { return this.C } setFrozenRows(n) { this.fr = n } getFrozenRows() { return this.fr || 0 } setRowHeights(r, n, h) { if (r + n - 1 > this.R) err('righe'); this.alte = [r, n, h] } setFrozenColumns(n) { this.ferme = n } getFrozenColumns() { return this.ferme || 0 } setColumnWidth(i, w) { if (i > this.C) err('colonna'); (this.larghe ||= [])[i - 1] = w }
     getLastRow() { for (let i = this.v.length; i; i--) if ((this.v[i - 1] || []).some(x => x !== '' && x !== undefined)) return i; return 0 }
     insertRowsAfter(_, n) { this.R += n } insertColumnsAfter(_, n) { this.C += n } getFilter() { return this.fi ? { remove: () => { this.fi = 0 } } : null } protect() { this.prot = 1; const p = { setDescription: () => p, addEditor() {}, getEditors: () => [], removeEditors() {}, canDomainEdit: () => false }; return p } deleteRow(r) { this.deleteRows(r, 1) } deleteRows(r, n) { this.v.splice(r - 1, n); this.R -= n }
     getRange(r, c, h = 1, w = 1) { const f = this; if (r < 1 || c < 1 || h < 1 || w < 1 || r + h - 1 > f.R || c + w - 1 > f.C) err(`intervallo fuori dal foglio ${f.n} ${[r, c, h, w]}`);

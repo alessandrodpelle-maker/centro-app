@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 alessandrodpelle-maker
 // Schermi piccoli: niente scorrimento laterale, testi tagliati o pulsanti sovrapposti.
 import { chromium } from 'playwright-core'; import fs from 'node:fs'; import assert from 'node:assert/strict'; import { start } from './server.mjs';
 const s = await start(); s.srv.demo = true; const b = await chromium.launch({ executablePath: fs.existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined }); let bad = 0;

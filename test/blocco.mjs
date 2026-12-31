@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later | Copyright (C) 2026 alessandrodpelle-maker
 // Un'altra finestra congelata a metà lettura tiene occupata la memoria del telefono.
 import { chromium } from 'playwright-core'; import { start } from './server.mjs';
 const s = await start(); s.srv.demo = true; const b = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome' });

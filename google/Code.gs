@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 alessandrodpelle-maker. Codice e licenza: https://github.com/alessandrodpelle-maker/centro-app
 /**
  * App centro: parte che sta nel foglio Google del centro.
  * L'app parla solo con doPost; gli istruttori non hanno accesso ai file.
@@ -295,14 +297,10 @@ var FORMA = '2';
 function aggiornaFoglio() {
   var no; neiCentri_(function () { try { aggiornaCentro_() } catch (x) { no = x } }); if (no) throw no;
 }
-/** I giorni da mostrare nei fogli di base. L'Excel del centro ne ha sei: di più spingerebbero i nomi fuori dallo schermo.
- *  Un periodo più lungo mostra la settimana in corso, o la prossima se oggi il centro è chiuso; l'intero periodo è in TUTTI I GIORNI. */
-function finestra_(gg, oggi) {
-  if (gg.length <= 6) return gg;
+/** I giorni aperti della settimana da mostrare nei fogli di base: quella in corso, o la prossima se il centro è chiuso fino ad allora, o l'ultima. */
+function settimana_(gg, oggi) {
   var lun = function (d) { var x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() - (x.getUTCDay() + 6) % 7); return x.toISOString().slice(0, 10) };
-  var q = lun(gg.filter(function (d) { return d >= oggi })[0] || gg[gg.length - 1]), s = gg.filter(function (d) { return lun(d) === q }), a = gg.indexOf(s[0]), b = a + s.length;
-  while (b - a < 5) if (b < gg.length) b++; else a--; // settimana spezzata dall'inizio o dalla fine del periodo
-  return gg.slice(a, b);
+  if (!gg.length) return []; var q = lun(gg.filter(function (d) { return d >= oggi })[0] || gg[gg.length - 1]); return gg.filter(function (d) { return lun(d) === q });
 }
 function aggiornaCentro_() {
   var P = PropertiesService.getScriptProperties(); adesso = Utilities.formatDate(new Date(), FUSO, 'yyyy-MM-dd');
@@ -320,35 +318,47 @@ function aggiornaCentro_() {
     var oggi = Utilities.formatDate(new Date(), FUSO, 'yyyy-MM-dd'), pp = V.period.sort(function (a, b) { return a.days[0] < b.days[0] ? -1 : 1 });
     var per = pp.filter(function (p) { return p.days[p.days.length - 1] >= oggi })[0] || pp[pp.length - 1], gg = V.group.sort(function (a, b) { return a.ord - b.ord });
     var K = V.kid.sort(function (a, b) { return (a.cog + ' ' + a.nome).localeCompare(b.cog + ' ' + b.nome) }), nome = {}; gg.forEach(function (g) { nome[g.id] = g.name });
-    var MESI = ['GEN', 'FEB', 'MAR', 'APR', 'MAG', 'GIU', 'LUG', 'AGO', 'SET', 'OTT', 'NOV', 'DIC'], breve = function (d) { return Number(d.slice(8)) + '/' + Number(d.slice(5, 7)) }, lungo = function (d) { return Number(d.slice(8)) + ' ' + MESI[Number(d.slice(5, 7)) - 1] };
-    var si = function (x) { return x ? 'SI' : '' }, unisci = function (l, c) { return l.filter(Boolean).join(c || ', ') }, giorni = per ? per.days : [], vista = finestra_(giorni, oggi);
+    var MESI = ['GEN', 'FEB', 'MAR', 'APR', 'MAG', 'GIU', 'LUG', 'AGO', 'SET', 'OTT', 'NOV', 'DIC'], lungo = function (d) { return Number(d.slice(8)) + ' ' + MESI[Number(d.slice(5, 7)) - 1] };
+    var unisci = function (l, c) { return l.filter(Boolean).join(c || ', ') }, giorni = per ? per.days : [], vista = settimana_(giorni, oggi);
     var ap = function (k) { return [k.ant && 'A', k.post && 'P'].filter(Boolean).join(' / ') }, slot = function (k, d) { return ((k.bk || {})[per.id] || {})[d] || {} }, cibo = function (k, d) { var s = slot(k, d); return s.c && s.c !== 'P' && { m: 'MENSA', s: 'SACCO' }[s.l] || '' };
     var pres_ = function (l) { return function (k, d) { return !!pres[d + '|' + l + '|' + k.id] } }, tavole = [], conta = function (l, f) { return l.filter(f).length };
-    // I fogli di base sono quelli dell'Excel del centro: stesse colonne, stesso ordine, niente di più. Tutto il resto sta nei fogli in fondo.
-    var testa = vista.map(lungo).concat(['COGNOME', 'NOME', 'DATA'], vista.map(breve), ['PRANZO', 'A / P', 'NOTE', 'FOTO', 'USCITA', 'DELEGHE', 'N. telefono']);
-    var base = function (id, nomeF, prev, qui) {
-      var chi = K.filter(function (k) { return vista.some(function (d) { return prev(k, d) || qui(k, d) }) });
-      tavole.push({ id: id, nome: nomeF, giorni: vista.length, bimbi: chi.length, testa: testa, righe: chi.map(function (k) {
-        return vista.map(function (d) { return qui(k, d) }).concat([k.cog, k.nome, k.nas || ''], vista.map(function (d) { return slot(k, d).c || '' }), [si(vista.some(function (d) { return cibo(k, d) })), ap(k), k.note, k.nofoto ? 'NO' : '', si(k.usc),
-          unisci((k.del || []).map(function (d) { return [d.nome, d.rel && '(' + d.rel + ')'].filter(Boolean).join(' ') })), unisci((k.con || []).map(function (c) { return c.tel }), ' ; ')]);
-      }), totali: vista.map(function (d) { return conta(chi, function (k) { return qui(k, d) }) }) });
+    // I fogli di base sono quelli del file dei centri estivi: stesse sezioni, stesse colonne, stesso ordine, niente di più. Tutto il resto sta nei fogli in fondo.
+    var SETT = ['DOM', 'LUN', 'MAR', 'MER', 'GIO', 'VEN', 'SAB'], gs = function (d) { return new Date(d + 'T12:00:00Z').getUTCDay() }, colonne = [1, 2, 3, 4, 5].concat([6, 0].filter(function (n) { return vista.some(function (d) { return gs(d) === n }) }));
+    var dato = colonne.map(function (n) { return vista.filter(function (d) { return gs(d) === n })[0] || '' }), dopo = ['COGNOME NOME', 'DATA', 'MODULO', 'MENSA', 'ANTICIPO / POSTICIPO', 'NOTE', 'FOTO', 'USCITA', 'DELEGHE', 'N. telefono'];
+    // un codice solo se vale per tutta la settimana; altrimenti si scrive in quali giorni
+    var codici = function (k, che) { var v = {}, n = 0; vista.forEach(function (d) { if (!slot(k, d).c) return; n++; var c = che(k, d); if (c) (v[c] = v[c] || []).push(SETT[gs(d)]) }); return Object.keys(v).map(function (c) { return v[c].length === n ? c : c + ' (' + v[c].join(', ') + ')' }).join(' - ') };
+    var modulo = function (k, d) { var c = slot(k, d).c; return c === 'M' ? '' : c }, pasto = function (k, d) { return { MENSA: '1', SACCO: 'S' }[cibo(k, d)] || '' }, aut = function (x) { return x ? 'Autorizzo' : 'Non autorizzo' };
+    var riga = function (k) { return [unisci([k.cog, k.nome], ' '), k.nas || '', codici(k, modulo), codici(k, pasto), ap(k), unisci([k.all && 'Allergia: ' + k.all, k.note], '. '), aut(!k.nofoto), aut(k.usc),
+      unisci((k.del || []).map(function (d) { return [d.nome, d.rel && '(' + d.rel + ')'].filter(Boolean).join(' ') }), ' - '), unisci((k.con || []).map(function (c) { return c.tel }), ' - ')] };
+    var base = function (id, nomeF, prev, qui, conMensa) {
+      var chi = K.filter(function (k) { return vista.some(function (d) { return prev(k, d) || qui(k, d) }) }), somma = function (f) { return dato.map(function (d) { return d ? conta(chi, function (k) { return qui(k, d) && f(k, d) }) : 0 }) }, tot = [somma(function () { return true })];
+      if (conMensa) tot.push(somma(function (k, d) { return cibo(k, d) === 'MENSA' }));
+      tavole.push({ id: id, nome: nomeF, base: true, fermo: !!conMensa, giorni: colonne.length, bimbi: chi.length, testa: colonne.map(function (n) { return SETT[n] }).concat(dopo), righe: chi.map(function (k) { return dato.map(function (d) { return !!d && qui(k, d) }).concat(riga(k)) }), totali: tot, settimana: vista.length ? lungo(vista[0]) + ' - ' + lungo(vista[vista.length - 1]) : '' });
     };
-    var altro = function (id, nomeF, t, righe, piu) { tavole.push(Object.assign({ id: id, nome: nomeF, giorni: 0, testa: t, righe: righe, bimbi: righe.length, fisse: 2 }, piu)) };
+    // pomeriggio A o B: lo stesso calcolo della app (gpom e pomOf in docs/app.js)
+    var pome = {}; gg.forEach(function (g, i) { pome[g.id] = g.pom || (i < Math.ceil(gg.length / 2) ? 'A' : 'B') }); var suo = function (k) { return k.pom || pome[k.gr] || 'B' };
+    var altro = function (id, nomeF, t, righe, piu) { tavole.push(Object.assign({ id: id, nome: nomeF, giorni: 0, testa: t, righe: righe, bimbi: righe.length, fisse: 2, fermo: true }, piu)) };
     if (per) {
-      base('acc', 'ACCOGLIENZA', function (k, d) { var c = slot(k, d).c; return !!c && c !== 'P' }, pres_('acc'));
+      // sotto le presenze, solo in ACCOGLIENZA, quanti dei presenti mangiano in mensa
+      base('acc', 'ACCOGLIENZA', function (k, d) { var c = slot(k, d).c; return !!c && c !== 'P' }, pres_('acc'), true);
       gg.forEach(function (g) { var q = pres_('grp'); base(g.id, g.name.toUpperCase(), function (k, d) { return k.gr === g.id && !!slot(k, d).c }, function (k, d) { return k.gr === g.id && q(k, d) }) });
-      base('pra', 'PRANZO', function (k, d) { return !!cibo(k, d) }, pres_('pra'));
-      base('pom', 'POME', function (k, d) { var c = slot(k, d).c; return !!c && c !== 'M' }, pres_('pom'));
+      [['f-sacco', 'SACCO'], ['f-mensa', 'MENSA']].forEach(function (x) { var q = pres_('pra'), f = function (k, d) { return cibo(k, d) === x[1] }; base(x[0], x[1], f, function (k, d) { return f(k, d) && q(k, d) }) });
+      ['A', 'B'].forEach(function (l) { var q = pres_('pom'); base('f-pom' + l, 'POME ' + l, function (k, d) { var c = slot(k, d).c; return suo(k) === l && !!c && c !== 'M' }, function (k, d) { return suo(k) === l && q(k, d) }) });
+      // A e R = autobus all'andata e al ritorno; vuote = va in modo autonomo. Compare anche chi viene solo per la piscina, senza giorni prenotati
+      var nuoto = K.filter(function (k) { return k.pis && (vista.some(function (d) { return slot(k, d).c }) || !giorni.some(function (d) { return slot(k, d).c })) });
+      tavole.push({ id: 'f-piscina', nome: 'PISCINA', base: true, grigio: true, giorni: 2, bimbi: nuoto.length, testa: ['A', 'R'].concat(dopo), righe: nuoto.map(function (k) { return [k.pis === 'A' || k.pis === 'AR', k.pis === 'R' || k.pis === 'AR'].concat(riga(k)) }) });
     }
     // ---- da qui in poi le aggiunte della app
-    altro('tutti', 'TUTTI I BAMBINI', ['COGNOME', 'NOME', 'DATA', 'GRUPPO', 'ALLERGIE', 'FARMACI', 'VISITA MEDICA', 'SCADENZA VISITA', 'DELEGHE E TELEFONI', 'GENITORI E TELEFONI', 'EMAIL'], K.map(function (k) {
-      return [k.cog, k.nome, k.nas || '', nome[k.gr] || '', k.all, k.far, visita_(vis[k.id]), vis[k.id] && vis[k.id].sc ? vis[k.id].sc.split('-').reverse().join('/') : '', unisci((k.del || []).map(function (d) { return [d.nome, d.rel && '(' + d.rel + ')', d.tel].filter(Boolean).join(' ') })),
-        unisci((k.con || []).map(function (c) { return c.tel && [c.chi, c.tel].filter(Boolean).join(' ') })), unisci((k.con || []).map(function (c) { return c.mail }))] }));
+    // un foglio per argomento, cognome e nome sempre per primi
+    altro('visite', 'VISITE MEDICHE', ['COGNOME', 'NOME', 'DATA', 'GRUPPO', 'VISITA MEDICA', 'SCADENZA VISITA'], K.map(function (k) { return [k.cog, k.nome, k.nas || '', nome[k.gr] || '', visita_(vis[k.id]), vis[k.id] && vis[k.id].sc ? vis[k.id].sc.split('-').reverse().join('/') : ''] }));
+    var cura = K.filter(function (k) { return k.all || k.far }); if (cura.length) altro('salute', 'ALLERGIE E FARMACI', ['COGNOME', 'NOME', 'GRUPPO', 'ALLERGIE', 'FARMACI'], cura.map(function (k) { return [k.cog, k.nome, nome[k.gr] || '', k.all, k.far] }));
+    altro('contatti', 'CONTATTI', ['COGNOME', 'NOME', 'GRUPPO', 'GENITORI E TELEFONI', 'EMAIL', 'DELEGHE E TELEFONI'], K.map(function (k) {
+      return [k.cog, k.nome, nome[k.gr] || '', unisci((k.con || []).map(function (c) { return c.tel && [c.chi, c.tel].filter(Boolean).join(' ') })), unisci((k.con || []).map(function (c) { return c.mail })), unisci((k.del || []).map(function (d) { return [d.nome, d.rel && '(' + d.rel + ')', d.tel].filter(Boolean).join(' ') }))] }));
     if (per) {
       var liste = ['acc', 'grp', 'pra', 'pom'].map(pres_), qui = function (k, d) { return liste.some(function (f) { return f(k, d) }) }, tutti = K.filter(function (k) { return giorni.some(function (d) { return slot(k, d).c || qui(k, d) }) });
-      altro('giorni', 'TUTTI I GIORNI', ['COGNOME', 'NOME'].concat(giorni.map(lungo)), tutti.map(function (k) { return [k.cog, k.nome].concat(giorni.map(function (d) { return ((slot(k, d).c || '') + (qui(k, d) ? ' ✓' : '')).trim() })) }), { totali: ['PRESENTI ✓', ''].concat(giorni.map(function (d) { return conta(tutti, function (k) { return qui(k, d) }) })) });
+      altro('giorni', 'TUTTI I GIORNI', ['COGNOME', 'NOME'].concat(giorni.map(lungo)), tutti.map(function (k) { return [k.cog, k.nome].concat(giorni.map(function (d) { return ((slot(k, d).c || '') + (qui(k, d) ? ' ✓' : '')).trim() })) }), { totali: [['PRESENTI ✓', ''].concat(giorni.map(function (d) { return conta(tutti, function (k) { return qui(k, d) }) }))] });
       var man = K.filter(function (k) { return giorni.some(function (d) { return cibo(k, d) }) });
-      if (man.length) altro('mensa', 'MENSA E SACCO', ['COGNOME', 'NOME', 'ALLERGIE'].concat(giorni.map(lungo)), man.map(function (k) { return [k.cog, k.nome, k.all].concat(giorni.map(function (d) { return cibo(k, d) })) }), { totali: ['PASTI MENSA', '', ''].concat(giorni.map(function (d) { return conta(man, function (k) { return cibo(k, d) === 'MENSA' }) })) });
+      if (man.length) altro('mensa', 'PASTI PER GIORNO', ['COGNOME', 'NOME', 'ALLERGIE'].concat(giorni.map(lungo)), man.map(function (k) { return [k.cog, k.nome, k.all].concat(giorni.map(function (d) { return cibo(k, d) })) }), { totali: [['PASTI MENSA', '', ''].concat(giorni.map(function (d) { return conta(man, function (k) { return cibo(k, d) === 'MENSA' }) }))] });
       var gne = []; giorni.forEach(function (d) { K.forEach(function (k) { if (note[d + '|' + k.id]) gne.push([k.cog, k.nome, lungo(d), note[d + '|' + k.id]]) }) }); if (gne.length) altro('note', 'NOTE DEL GIORNO', ['COGNOME', 'NOME', 'GIORNO', 'NOTA'], gne);
       var chiE = {}; K.forEach(function (k) { chiE[k.id] = k }); segn = segn.filter(function (s) { return chiE[s.k] && giorni.indexOf(s.d) >= 0 }).sort(function (a, b) { return a.ts - b.ts });
       if (segn.length) altro('segn', 'SEGNALAZIONI', ['COGNOME', 'NOME', 'GIORNO', 'ORA', 'SCRITTA DA', 'SEGNALAZIONE'], segn.map(function (s) { return [chiE[s.k].cog, chiE[s.k].nome, lungo(s.d), Utilities.formatDate(new Date(s.ts), FUSO, 'HH:mm'), s.chi, s.t] }));
@@ -367,9 +377,9 @@ function visita_(v) {
   var oggi = new Date(Date.UTC(o[0], o[1] - 1, o[2])).toISOString().slice(0, 10), mese = new Date(Date.UTC(o[0], o[1], Math.min(o[2], ultimo))).toISOString().slice(0, 10);
   return v.sc < oggi ? 'SCADUTA' : v.sc <= mese ? 'IN SCADENZA' : 'VALIDA';
 }
-// larghezza delle colonne, come nell'Excel del centro (75 per i giorni e i segni brevi); sotto, quelle dei fogli aggiunti
-var LARGHE = { COGNOME: 132, NOME: 132, DATA: 132, NOTE: 285, DELEGHE: 320, 'N. telefono': 215,
-  GRUPPO: 132, ALLERGIE: 200, FARMACI: 260, 'VISITA MEDICA': 132, 'SCADENZA VISITA': 145, 'DELEGHE E TELEFONI': 340, 'GENITORI E TELEFONI': 340, EMAIL: 260, NOTA: 420, 'SCRITTA DA': 132, SEGNALAZIONE: 520, SPAZIO: 160, ISTRUTTORI: 260 };
+// larghezza delle colonne: BASE come nel file dei centri estivi, LARGHE per i fogli aggiunti; 75 per giorni e segni brevi
+var BASE = { 'COGNOME NOME': 187, DATA: 99, MODULO: 198, MENSA: 198, 'ANTICIPO / POSTICIPO': 163, NOTE: 510, FOTO: 124, USCITA: 127, DELEGHE: 537, 'N. telefono': 265 };
+var LARGHE = { COGNOME: 132, NOME: 132, DATA: 99, GRUPPO: 132, ALLERGIE: 260, FARMACI: 420, 'VISITA MEDICA': 132, 'SCADENZA VISITA': 145, 'DELEGHE E TELEFONI': 340, 'GENITORI E TELEFONI': 340, EMAIL: 260, NOTA: 420, 'SCRITTA DA': 132, SEGNALAZIONE: 520, SPAZIO: 160, ISTRUTTORI: 260 };
 /** Un testo che comincia con "=" o "+" resta testo, non diventa una formula. */
 function testo_(c) { c = c === undefined || c === null ? '' : String(c); return /^[=+@'-]/.test(c) ? "'" + c : c }
 // si riscrivono solo le schede cambiate; una volta al giorno tutte, così sparisce anche ciò che è stato scritto a mano
@@ -383,13 +393,13 @@ function scriviTavole_(tavole, per, tutte) {
     var segno = hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, JSON.stringify([FORMA, x, per && per.name]), Utilities.Charset.UTF_8)).slice(0, 24); nuovi[x.id] = segno;
     if (f && segni[x.id] === segno) { poi[x.id] = note[x.id]; return }
     if (!f || f.getName() !== nome) { while (preso(nome)) nome += ' (app)'; if (f) f.setName(nome); else { f = ss.insertSheet(nome, ss.getSheets().length); blinda_(f, io) } }
-    if (f.getMaxColumns() < n) f.insertColumnsAfter(f.getMaxColumns(), n - f.getMaxColumns()); posto_(f, h + 3);
+    if (f.getMaxColumns() < n) f.insertColumnsAfter(f.getMaxColumns(), n - f.getMaxColumns()); posto_(f, h + 4);
     // larghezze e colonne bloccate solo se le colonne sono cambiate
-    var uguale = f.getFrozenColumns() === (x.fisse || 0) && String(f.getRange(1, 1, 1, n).getValues()[0]) === String(x.testa);
+    var uguale = f.getFrozenColumns() === (x.fisse || 0) && f.getFrozenRows() === (x.fermo ? 1 : 0) && String(f.getRange(1, 1, 1, n).getValues()[0]) === String(x.testa);
     if (f.getFilter()) f.getFilter().remove();
     var tutto = f.getRange(1, 1, f.getMaxRows(), f.getMaxColumns()); tutto.clearDataValidations(); tutto.clear();
-    f.getRange(1, 1, h + 2, n).setHorizontalAlignment('center').setVerticalAlignment('middle'); f.getRange(1, 1, h + 1, n).setBorder(true, true, true, true, true, true);
-    f.getRange(1, 1, 1, n).setNumberFormat('@').setValues([x.testa]).setFontWeight('bold').setBackground('#c00000').setFontColor('#ffffff');
+    f.getRange(1, 1, h + 3, n).setHorizontalAlignment('center').setVerticalAlignment('middle'); if (h) f.getRange(2, 1, h, n).setBorder(true, true, true, true, true, true);
+    f.getRange(1, 1, 1, n).setNumberFormat('@').setValues([x.testa]).setFontWeight('bold').setBackground(x.grigio ? '#f8f9fa' : '#4285f4').setFontColor(x.grigio ? '#000000' : '#ffffff');
     if (h) {
       // spunte a sinistra, poi testo; la data di nascita resta una data
       if (g) f.getRange(2, 1, h, g).insertCheckboxes().setValues(x.righe.map(function (r) { return r.slice(0, g) }));
@@ -398,13 +408,13 @@ function scriviTavole_(tavole, per, tutte) {
     }
     var cv = x.testa.indexOf('VISITA MEDICA');
     if (h && cv >= 0) f.getRange(2, cv + 1, h, 2).setBackgrounds(x.righe.map(function (r) { var c = COLORI_VISITA[r[cv]] || null; return [c, c] }));
-    f.getRange(1, 1, h + 1, n).createFilter();
-    if (x.totali) f.getRange(h + 2, 1, 1, x.totali.length).setValues([x.totali]);
-    f.getRange(1, 1).setNote((per ? per.name + '. ' : '') + 'Foglio scritto dalla app: le modifiche fatte qui si perdono.');
-    f.setRowHeights(1, h + 2, 40); if (!uguale) { f.setFrozenRows(1); f.setFrozenColumns(x.fisse || 0); x.testa.forEach(function (t, i) { f.setColumnWidth(i + 1, LARGHE[t] || 75) }) }
+    if (x.fermo) f.getRange(1, 1, h + 1, n).createFilter();
+    if (x.totali) f.getRange(h + 2, 1, x.totali.length, x.totali[0].length).setValues(x.totali);
+    f.getRange(1, 1).setNote((per ? per.name + '. ' : '') + (x.settimana ? 'Settimana ' + x.settimana + '. ' : '') + 'Foglio scritto dalla app: le modifiche fatte qui si perdono.');
+    f.setRowHeights(1, h + 3, 40); if (!uguale) { f.setFrozenRows(x.fermo ? 1 : 0); f.setFrozenColumns(x.fisse || 0); x.testa.forEach(function (t, i) { f.setColumnWidth(i + 1, (x.base ? BASE : LARGHE)[t] || 75) }) }
     poi[x.id] = f.getSheetId(); P.setProperty(del_('schede'), JSON.stringify(Object.assign({}, note, poi)));
   });
-  // stesso ordine dell'Excel: ACCOGLIENZA, gruppi, PRANZO, POME; poi le aggiunte della app e in fondo i fogli creati a mano
+  // stesso ordine del file: ACCOGLIENZA, gruppi, SACCO, MENSA, POME A e B, PISCINA; poi le aggiunte della app e in fondo i fogli creati a mano
   if (ss.getSheets().slice(0, tavole.length).some(function (f, i) { return f.getSheetId() !== poi[tavole[i].id] })) tavole.forEach(function (x, i) { ss.setActiveSheet(conId(poi[x.id])); ss.moveActiveSheet(i + 1) });
   // il foglio vuoto con cui nasce ogni file di Google non serve più
   ss.getSheets().forEach(function (f) { if (/^(Foglio|Sheet)1$/.test(f.getName()) && !f.getLastRow() && ss.getSheets().length > 1) ss.deleteSheet(f) });
