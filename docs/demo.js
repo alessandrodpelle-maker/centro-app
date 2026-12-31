@@ -9,6 +9,9 @@ export function demoRows(iso) {
     if (r[4] !== 'P') days.forEach((d, j) => d < day(0) && (i + j) % 7 && rows.push(['att', d + '|acc|k' + i, { p: 1 }, 'marta', +new Date(d + 'T08:0' + (i % 6) + ':00')]));
     rows.push(['kid', 'k' + i, { cog: r[0], nome: r[1], nas: (new Date().getFullYear() - r[2]) + '-01-1' + (i % 9), gr: r[3], con: [{ chi: 'Mamma', tel: '333 555 01' + (10 + i), mail: 'genitore' + i + '@example.com' }], del: i % 2 ? [] : [{ nome: 'Carla Esempio', rel: 'Nonna', tel: '333 555 01' + (30 + i) }], all: r[7], far: i === 4 ? 'Sciroppo di esempio, un cucchiaio dopo pranzo' : '', note: '', ant: r[6] === 'A', post: r[6] === 'P', usc: r[2] > 9, nofoto: i === 5, bk }]);
     if (i !== 2) rows.push(['med', 'k' + i, { ok: true, sc: day({ 3: 15, 6: -45, 8: -20 }[i] || 150 + i * 9), prova: 1 }]) });
+  ['Palasport', 'Bocciodromo', 'Palestra', 'Sala giochi'].forEach((n, i) => rows.push(['room', 'r' + (i + 1), { name: n, ord: i + 1 }])); rows.push(['duty', 'marta', { g: 'g1' }], ['duty', 'rita', { g: 'g2' }]);
+  const T = [['g1', 'r1', '08:00', '10:00'], ['g1', 'r2', '10:00', '12:00'], ['g1', 'r4', '14:00', '16:00'], ['g2', 'r4', '08:00', '10:00'], ['g2', 'r1', '10:00', '12:00'], ['g2', 'r3', '14:00', '17:00']];
+  days.forEach(d => T.forEach(([g, r, a, b], i) => rows.push(['use', d + '|prova' + i, { g, r, a, b }, 'prova'])));
   rows.push(['rep', oggi + '|k4|prova1', { t: 'Caduto in cortile, piccolo graffio al ginocchio. Medicato, da dire ai genitori.' }, 'marta'], ['rep', oggi + '|k9|prova2', { t: 'Ha mangiato poco a pranzo.' }, 'rita']);
   return rows;
 }

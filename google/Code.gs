@@ -9,7 +9,8 @@ var DATI = '_dati', PERSONE = '_persone', STORICO = '_storico', FUSO = 'Europe/R
 var T_DATI = ['tipo', 'id', 'dati', 'ora', 'autore', 'conflitto', 'seq', 'op'];
 var T_PERS = ['email', 'nome', 'ruolo', 'sale', 'impronta', 'uid', 'ver'];
 var T_STOR = ['op', 'tipo', 'id', 'dati', 'ora', 'autore', 'applicata', 'conflitto'];
-var RUOLI = ['admin', 'lead', 'staff'], TIPI = ['period', 'group', 'kid', 'att', 'day', 'med', 'rep'];
+var RUOLI = ['admin', 'lead', 'staff'], TIPI = ['period', 'group', 'kid', 'att', 'day', 'med', 'rep', 'room', 'use', 'duty'];
+// room = spazio, use = turno di un gruppo in uno spazio (giorno|codice), duty = gruppo assegnato a una persona
 // rep = segnalazione del giorno (giorno|bambino|codice): la scrivono tutti, ognuno cambia solo le sue, segreteria e responsabile le possono togliere
 // med = visita medica: la leggono tutti, la scrive solo la segreteria
 
@@ -60,14 +61,16 @@ function configuraProva() {
   });
   // uno senza visita, due con la visita scaduta e uno in scadenza
   PROVA.forEach(function (r, i) { if (i !== 2) agg('med', 'prova-k' + i, { ok: true, sc: Utilities.formatDate(new Date(ora + ({ 3: 15, 6: -45, 8: -20 }[i] || 150 + i * 9) * 864e5), FUSO, 'yyyy-MM-dd') }) });
-  push_(io, { ops: ops }); conBlocco_(function () { ACCESSI_PROVA.forEach(function (a) { scriviPersona_({ email: a[0], nome: a[1], ruolo: a[2] }, pw) }) });
+  ['Palasport', 'Bocciodromo', 'Palestra', 'Sala giochi'].forEach(function (n, i) { agg('room', 'prova-r' + (i + 1), { name: n, ord: i + 1 }) }); agg('duty', 'marta@example.com', { g: 'prova-g1' }); agg('duty', 'luca@example.com', { g: 'prova-g2' });
+  giorni.forEach(function (d) { [['g1', 'r1', '08:00', '10:00'], ['g1', 'r2', '10:00', '12:00'], ['g1', 'r4', '14:00', '16:00'], ['g2', 'r4', '08:00', '10:00'], ['g2', 'r1', '10:00', '12:00'], ['g2', 'r3', '14:00', '17:00']].forEach(function (t, i) { agg('use', d + '|prova-u' + i, { g: 'prova-' + t[0], r: 'prova-' + t[1], a: t[2], b: t[3] }) }) });
+  for (var j = 0; j < ops.length; j += 200) push_(io, { ops: ops.slice(j, j + 200) }); conBlocco_(function () { ACCESSI_PROVA.forEach(function (a) { scriviPersona_({ email: a[0], nome: a[1], ruolo: a[2] }, pw) }) });
   aggiornaFoglio();
   console.log('Accessi di prova, tutti con password ' + pw + ': sara@example.com (segreteria), rita@example.com (responsabile), marta@example.com e luca@example.com (istruttori)');
 }
 /** Toglie bambini e accessi inventati, lascia tutto il resto. */
 function svuotaProva() {
   var R = righe_(DATI, 8).filter(function (r) { return r[2] !== '' }).map(rec_), mio = function (id) { return /(^|\|)prova-/.test(id) };
-  var resta = R.some(function (r) { return r.kind === 'kid' && !mio(r.id) }), ops = R.filter(function (r) { return mio(r.id) && !(resta && (r.kind === 'group' || r.kind === 'period')) }).map(function (r) { return { op: casuale_(), kind: r.kind, id: r.id, data: null, ts: Date.now(), base: 1e9 } });
+  var resta = R.some(function (r) { return r.kind === 'kid' && !mio(r.id) }), ops = R.filter(function (r) { return (mio(r.id) || r.kind === 'duty' && ACCESSI_PROVA.some(function (a) { return a[0] === r.id })) && !(resta && (r.kind === 'group' || r.kind === 'period')) }).map(function (r) { return { op: casuale_(), kind: r.kind, id: r.id, data: null, ts: Date.now(), base: 1e9 } });
   for (var i = 0; i < ops.length; i += 200) push_({ email: 'sara@example.com', ruolo: 'admin' }, { ops: ops.slice(i, i + 200) });
   conBlocco_(function () { ACCESSI_PROVA.forEach(function (a) { var p = trova_(persone_(true), a[0]); if (p) foglio_(PERSONE).deleteRow(p.riga) }); CacheService.getScriptCache().remove('persone') });
   aggiornaFoglio(); console.log('Dati di prova tolti: ' + ops.length + (resta ? '. Periodo e gruppi di prova restano, perché ci sono altri bambini.' : ''));
@@ -165,8 +168,8 @@ function push_(io, a) {
     ops.forEach(function (o) {
       var k = String(o.kind), id = String(o.id), d = o.data === null || o.data === undefined ? '' : JSON.stringify(o.data);
       var i = dove[k + '|' + id], v = i === undefined ? null : R[i], C = CacheService.getScriptCache();
-      var puo = k === 'rep' ? !v || String(v[4]) === io.email || (d === '' && io.ruolo !== 'staff') : io.ruolo === 'admin' || (io.ruolo === 'lead' && (k === 'kid' || k === 'att' || k === 'day')) || (k === 'att' && d !== '');
-      if (TIPI.indexOf(k) < 0 || !/^[\w|.:-]{1,200}$/.test(id) || !/^[\w-]{8,60}$/.test(String(o.op)) || d.length > 45000 || !puo) { no.push(o.op); if (dove[k + '|' + id] !== undefined) fuori[dove[k + '|' + id]] = 1; return }
+      var puo = k === 'rep' ? !v || String(v[4]) === io.email || (d === '' && io.ruolo !== 'staff') : io.ruolo === 'admin' || (io.ruolo === 'lead' && (k === 'kid' || k === 'att' || k === 'day' || k === 'room' || k === 'use' || k === 'duty')) || (k === 'att' && d !== '') || k === 'use';
+      if (TIPI.indexOf(k) < 0 || !/^[\w|.:@+-]{1,200}$/.test(id) || !/^[\w-]{8,60}$/.test(String(o.op)) || d.length > 45000 || !puo) { no.push(o.op); if (dove[k + '|' + id] !== undefined) fuori[dove[k + '|' + id]] = 1; return }
       if (v && (String(v[7]) === String(o.op) || C.get('op_' + o.op))) { fuori[i] = 1; return }
       var t = Math.min(Number(o.ts) || 0, ora + 5000), visto = v && Number(o.base || 0) >= Number(v[6]);
       // modifica fatta senza aver visto quella di un altro, con esito diverso
@@ -213,9 +216,9 @@ function aggiornaFoglio() {
   // si legge con il blocco, si scrive senza: i telefoni non devono aspettare
   var righe = conBlocco_(function () { P.setProperty('daRifare', ''); return righe_(DATI, 8) });
   try {
-    var V = { period: [], group: [], kid: [] }, pres = {}, note = {}, vis = {}, segn = [], chi_ = {};
+    var V = { period: [], group: [], kid: [] }, pres = {}, note = {}, vis = {}, segn = [], turni = [], capo = {}, stanza = {}, chi_ = {};
     persone_(true).forEach(function (p) { chi_[p.email] = p.nome });
-    righe.forEach(function (r) { if (r[2] === '') return; var x = rec_(r); if (x.kind === 'att') pres[x.id] = x.data.p; else if (x.kind === 'day') note[x.id] = x.data.t; else if (x.kind === 'rep') segn.push({ d: x.id.split('|')[0], k: x.id.split('|')[1], ts: x.ts, chi: chi_[x.by] || x.by, t: x.data.t }); else if (x.kind === 'med') vis[x.id] = x.data; else { x.data.id = x.id; V[x.kind].push(x.data) } });
+    righe.forEach(function (r) { if (r[2] === '') return; var x = rec_(r); if (x.kind === 'att') pres[x.id] = x.data.p; else if (x.kind === 'day') note[x.id] = x.data.t; else if (x.kind === 'rep') segn.push({ d: x.id.split('|')[0], k: x.id.split('|')[1], ts: x.ts, chi: chi_[x.by] || x.by, t: x.data.t }); else if (x.kind === 'room') stanza[x.id] = x.data.name; else if (x.kind === 'duty') { if (chi_[x.id] && x.data.g) (capo[x.data.g] = capo[x.data.g] || []).push(chi_[x.id]) } else if (x.kind === 'use') turni.push({ d: x.id.slice(0, 10), u: x.data }); else if (x.kind === 'med') vis[x.id] = x.data; else { x.data.id = x.id; V[x.kind].push(x.data) } });
     var oggi = Utilities.formatDate(new Date(), FUSO, 'yyyy-MM-dd'), pp = V.period.sort(function (a, b) { return a.days[0] < b.days[0] ? -1 : 1 });
     var per = pp.filter(function (p) { return p.days[p.days.length - 1] >= oggi })[0] || pp[pp.length - 1], gg = V.group.sort(function (a, b) { return a.ord - b.ord });
     var K = V.kid.sort(function (a, b) { return (a.cog + ' ' + a.nome).localeCompare(b.cog + ' ' + b.nome) }), nome = {}; gg.forEach(function (g) { nome[g.id] = g.name });
@@ -243,7 +246,9 @@ function aggiornaFoglio() {
       tavole.push(tavola('pra', 'PRANZO', function (k, d) { return !!cibo(k, d) }, pres_('pra')));
       tavole.push(tavola('pom', 'POME', function (k, d) { var c = slot(k, d).c; return !!c && c !== 'M' }, pres_('pom')));
     }
-    tavole.push(tavola('tutti', 'TUTTI I BAMBINI'));
+    tavole.push(tavola('tutti', 'TUTTI I BAMBINI')); nome.acc = 'Accoglienza';
+    turni = turni.filter(function (t) { return giorni.indexOf(t.d) >= 0 && stanza[t.u.r] && nome[t.u.g] }).sort(function (a, b) { return (a.d + a.u.a + stanza[a.u.r]) < (b.d + b.u.a + stanza[b.u.r]) ? -1 : 1 });
+    if (turni.length) tavole.push({ id: 'spazi', nome: 'SPAZI', testa: ['GIORNO', 'DALLE', 'ALLE', 'SPAZIO', 'GRUPPO', 'ISTRUTTORI'], righe: turni.map(function (t) { return [t.d.split('-').reverse().join('/'), t.u.a, t.u.b, stanza[t.u.r], nome[t.u.g], unisci(capo[t.u.g] || [])] }), bimbi: turni.length, semplice: true });
     scriviTavole_(tavole, per); P.setProperty('giornoFoglio', adesso);
   } catch (x) { P.setProperty('daRifare', '1'); throw x }
 }
@@ -268,14 +273,15 @@ function scriviTavole_(tavole, per) {
     if (f.getFilter()) f.getFilter().remove();
     var tutto = f.getRange(1, 1, f.getMaxRows(), f.getMaxColumns()); tutto.clearDataValidations(); tutto.clear();
     f.getRange(1, 1, 1, n).setNumberFormat('@').setValues([x.testa]).setFontWeight('bold').setBackground('#c00000').setFontColor('#ffffff');
-    if (h) {
+    if (h && x.semplice) f.getRange(2, 1, h, n).setNumberFormat('@').setValues(x.righe.map(function (r) { return r.map(testo_) }));
+    else if (h) {
       if (g) f.getRange(2, 1, h, g).insertCheckboxes().setValues(x.righe.map(function (r) { return r.slice(0, g) }));
       f.getRange(2, g + 1, h, 2).setNumberFormat('@').setValues(x.righe.map(function (r) { return r.slice(g, g + 2).map(testo_) }));
       f.getRange(2, g + 3, h, 1).setNumberFormat('dd/mm/yyyy').setValues(x.righe.map(function (r) { return [/^\d{4}-\d\d-\d\d$/.test(r[g + 2]) ? r[g + 2] : ''] }));
       f.getRange(2, g + 4, h, n - g - 3).setNumberFormat('@').setValues(x.righe.map(function (r) { return r.slice(g + 3).map(testo_) }));
     }
     var cv = x.testa.indexOf('VISITA MEDICA');
-    if (h) f.getRange(2, cv + 1, h, 2).setBackgrounds(x.righe.map(function (r) { var c = COLORI_VISITA[r[cv]] || null; return [c, c] }));
+    if (h && cv >= 0) f.getRange(2, cv + 1, h, 2).setBackgrounds(x.righe.map(function (r) { var c = COLORI_VISITA[r[cv]] || null; return [c, c] }));
     f.getRange(1, 1, h + 1, n).createFilter();
     if (x.totali) f.getRange(h + 3, 1, 1, x.totali.length).setValues([x.totali]).setFontWeight('bold');
     f.getRange(1, 1).setNote((per ? per.name + '. ' : '') + 'Foglio scritto dalla app: le modifiche fatte qui si perdono.');
