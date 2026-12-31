@@ -42,7 +42,7 @@ const kitchen = () => { const e = K.filter(k => due(k, 'pra') || here(k, 'pra'))
 const med = k => db.get('med', k.id)?.data || {}, gm = d => fm(d, { day: 'numeric', month: 'numeric', year: 'numeric' });
 const month = () => { const d = new Date(), g = d.getDate(); d.setMonth(d.getMonth() + 1); if (d.getDate() !== g) d.setDate(0); return iso(d) }; // stesso giorno del mese dopo
 // [colore, testo, da controllare]: verde valida, giallo entro un mese, rosso scaduta, rosso pieno mai fatta
-const visit = k => { const m = med(k), s = m.sc; return !m.ok ? ['x', 'Visita medica da fare', 1] : !s ? ['', 'Visita medica fatta, manca la scadenza', 1] : s < iso(new Date()) ? ['r', 'Visita medica scaduta il ' + gm(s), 1] : s <= month() ? ['y', 'Visita medica in scadenza il ' + gm(s), 1] : ['g', 'Visita medica valida fino al ' + gm(s), 0] };
+const visit = k => { const m = med(k), s = m.sc; return !m.ok ? ['x', 'Visita medica da fare, nessuna data', 1] : !s ? ['', 'Visita medica fatta, manca la scadenza', 1] : s < iso(new Date()) ? ['r', 'Visita medica scaduta il ' + gm(s), 1] : s <= month() ? ['y', 'Visita medica in scadenza il ' + gm(s), 1] : ['g', 'Visita medica valida fino al ' + gm(s), 0] };
 const vcheck = () => K.filter(k => visit(k)[2]);
 // totali di tutto il centro: ogni bambino conta una volta sola, anche se segnato in più liste
 const inside = k => ['acc', k.gr, 'pra', 'pom'].some(l => here(k, l));
@@ -51,7 +51,7 @@ const strip = () => { const t = totals(); return `<button class="tot" data-a="go
 
 // ---- schermate
 const dels = k => Array.isArray(k.del) ? k.del : [];
-const tags = (k, l) => [l && l !== 'acc' && l !== 'pra' && dels(k).length && ['', 'Delegati: ' + dels(k).map(d => d.nome + (d.rel ? ' (' + d.rel + ')' : '')).join(', ')], l === 'pra' && eats(k) && ['', LUN[eats(k)]], k.all && ['r', 'Allergia: ' + k.all], k.far && ['f', 'Farmaci: ' + k.far], k.ant && ['', 'Anticipo 30 min'], k.post && ['', 'Posticipo 30 min'], k.nofoto && ['r', 'No foto'], k.usc && ['', 'Esce da solo'], (!l || visit(k)[2]) && visit(k)].filter(Boolean).map(t => `<span class="tag ${t[0]}">${esc(t[1])}</span>`).join('');
+const tags = (k, l) => [l && l !== 'acc' && l !== 'pra' && dels(k).length && ['', 'Delegati: ' + dels(k).map(d => d.nome + (d.rel ? ' (' + d.rel + ')' : '')).join(', ')], l === 'pra' && eats(k) && ['', LUN[eats(k)]], k.all && ['r', 'Allergia: ' + k.all], k.far && ['f', 'Farmaci: ' + k.far], k.ant && ['', 'Anticipo 30 min'], k.post && ['', 'Posticipo 30 min'], k.nofoto && ['r', 'No foto'], k.usc && ['', 'Esce da solo'], visit(k)].filter(Boolean).map(t => `<span class="tag ${t[0]}">${esc(t[1])}</span>`).join('');
 const who = r => { const d = new Date(r.ts); return `${esc(st.names[r.by] || r.by)} alle ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` };
 const row = (k, l) => { const a = l && att(k, l); return `<div class="row"><button class="who" data-a="kid" data-id="${esc(k.id)}"><b>${esc(k.cog)} ${esc(k.nome)}</b><span>${age(k) ? age(k) + ' · ' : ''}${l ? CODE[code(k)] || 'Non prenotato' : esc(lname(k.gr))}${a ? `<br>${a.data?.p ? 'Segnato' : 'Tolto'} da ${who(a)}` : ''}</span><br>${ui.v !== 'bam' && dnote(k) ? `<span class="tag n">${esc(dnote(k))}</span>` : ''}${a?.conflict ? '<span class="tag r">Da controllare: due modifiche diverse</span>' : ''}${tags(k, l)}</button>${l ? `<button class="tick" data-a="tick" data-id="${esc(k.id)}" aria-pressed="${here(k, l)}" aria-label="Presente: ${esc(k.nome)} ${esc(k.cog)}"><svg viewBox="0 0 24 24"><path d="M5 13l5 5 9-11"/></svg></button>` : ''}</div>` };
 const match = k => (k.cog + ' ' + k.nome + ' ' + k.cog).toLowerCase().includes(ui.q.trim().toLowerCase());
@@ -144,6 +144,11 @@ async function people() {
   open(head('Persone') + `<div class="db">${l.map(m => `<div class="dr"><span>${esc(m.name)}<br><small class="mut">${esc(m.email)}, ${ROLE[m.role]}</small></span>${m.email === st.me.email ? '' : `<button class="chip" data-a="mdel" data-id="${esc(m.email)}">Togli</button>`}</div>`).join('')}<h2>Aggiungi o cambia ruolo</h2><form id="mf" novalidate><label class="f">Nome<input class="in" id="m-n" maxlength="60"></label><label class="f">Email<input class="in" id="m-e" type="email"></label><label class="f">Ruolo<select id="m-r">${Object.entries(ROLE).reverse().map(([a, b]) => `<option value="${a}">${b}</option>`).join('')}</select></label><label class="f">Password iniziale<input class="in" id="m-p" autocomplete="off" autocapitalize="none" maxlength="60"></label><p class="mut">Almeno 8 caratteri. Consegnala alla persona, che potrà cambiarla. Per chi è già in elenco lasciala vuota se non deve cambiare.</p><p class="err" id="er" role="alert"></p><button class="btn wide">Salva</button></form></div>`);
 }
 
+// Prova: completa i bambini inventati già salvati e tiene le scadenze d'esempio riferite a oggi. Ciò che è stato scritto a mano non si tocca.
+const fresh = () => { if (!st.demo || !st.me) return; const R = demoRows(iso), of = k => R.filter(r => r[0] === k), w = [];
+  for (const [, i, d] of of('kid')) { const k = db.get('kid', i)?.data; if (!k || k.cog !== d.cog || k.nome !== d.nome) continue; if (d.far && k.far === undefined) w.push(['kid', i, { ...k, far: d.far }]);
+    const n = of('med').find(r => r[1] === i), o = db.get('med', i); if (n && (!o || o.data?.prova && o.data.sc !== n[2].sc)) w.push(n) }
+  if (w.length) db.put(w).catch(waiting) };
 // ---- azioni
 const cur = (k, i) => db.get(k, i)?.data ?? null;
 const waiting = e => toast(e.message === 'attesa' ? 'Salvataggio in attesa: chiudi le altre finestre di questa app' : 'Non salvato: memoria del telefono non disponibile. Chiudi e riapri l’app');
@@ -164,7 +169,7 @@ const act = {
   del: i => { const k = kid(i); close(); change([['kid', i, null], ...(boss() && cur('med', i) ? [['med', i, null]] : []), ...['att', 'day'].flatMap(t => db.all(t).filter(r => r.id.endsWith('|' + i)).map(r => [t, r.id, null]))], k.nome + ' eliminato dalla lista') },
   groups: () => { GD = G.map(g => ({ ...g })); gform() }, gadd: () => { gread(); GD.push({ id: 'g' + db.newId(), name: '' }); gform(); $('gn-' + (GD.length - 1)).focus() }, gdel: i => { gread(); GD.splice(+i, 1); gform() },
   copy: () => { const t = kitchen().t; navigator.clipboard.writeText(t).then(() => toast('Messaggio copiato'), () => toast(t)) },
-  as: i => { db.demoAs(i, demoRows(iso))?.catch(waiting); if ($('dg').open) close(); ui.v = 'app'; ui.q = ''; draw(1); toast(`Sei dentro come ${RN[st.me.role][0].toLowerCase()}`) }, door: () => { close(); db.demoAs(null); draw() },
+  as: i => { db.demoAs(i, demoRows(iso))?.catch(waiting); fresh(); if ($('dg').open) close(); ui.v = 'app'; ui.q = ''; draw(1); toast(`Sei dentro come ${RN[st.me.role][0].toLowerCase()}`) }, door: () => { close(); db.demoAs(null); draw() },
   out: async () => { if (st.out && !act.sure) { act.sure = 1; $('er2').textContent = `Ci sono ${st.out} modifiche non inviate: andranno perse. Tocca ancora per confermare.`; return } act.sure = 0; close(); await db.logout(); try { localStorage.removeItem('centro-ui') } catch {} location.reload() },
   vis: () => { ui.vis = !ui.vis; draw() },
   trial: on => db.trial(on),
@@ -208,5 +213,5 @@ document.addEventListener('submit', async e => { e.preventDefault(); const f = e
   if (f === 'wf') { try { await db.password($('w-a').value, $('w-b').value); close(); toast('Password cambiata') } catch (x) { err({ corta: 'La password nuova deve avere almeno 8 caratteri.', password: 'La password attuale non è corretta.' }[x.message] || 'Non riuscito: serve la rete.') } }
   if (f === 'mf') { if (!g('m-n') || !/^\S+@\S+\.\S+$/.test(g('m-e'))) return err('Servono nome ed email valida.'); try { await db.rpc('set_member', { email: g('m-e'), name: g('m-n'), role: g('m-r'), password: $('m-p').value }); people() } catch (x) { err(x.message === 'corta' ? 'Serve una password di almeno 8 caratteri.' : 'Non riuscito. Controlla la rete e i dati.') } }
 });
-await db.open(() => draw()); draw(1); db.sync();
+await db.open(() => draw()); fresh(); draw(1); db.sync();
 if ('serviceWorker' in navigator) { const had = navigator.serviceWorker.controller; navigator.serviceWorker.register('sw.js').then(r => { const w = () => r.waiting && navigator.serviceWorker.controller && ($('toast').innerHTML = '<span>È pronta una nuova versione</span><button data-a="upd">Aggiorna</button>', $('toast').hidden = false); w(); r.onupdatefound = () => { const n = r.installing; n.onstatechange = () => n.state === 'installed' && w() } }); navigator.serviceWorker.oncontrollerchange = () => had && location.reload() }

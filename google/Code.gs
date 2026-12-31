@@ -56,8 +56,8 @@ function configuraProva() {
     var bk = { 'prova-p': {} }; giorni.forEach(function (d) { bk['prova-p'][d] = { c: r[4], l: r[4] === 'P' ? '' : r[5] } });
     agg('kid', 'prova-k' + i, { cog: r[0], nome: r[1], nas: (Number(giorni[0].slice(0, 4)) - r[2]) + '-01-1' + (i % 9), gr: 'prova-' + r[3], con: [{ chi: 'Mamma', tel: '333 555 01' + (10 + i), mail: 'genitore' + i + '@example.com' }], del: i % 2 ? [] : [{ nome: 'Carla Esempio', rel: 'Nonna', tel: '333 555 01' + (30 + i) }], all: r[7], far: i === 4 ? 'Sciroppo di esempio, un cucchiaio dopo pranzo' : '', note: '', ant: r[6] === 'A', post: r[6] === 'P', usc: r[2] > 9, nofoto: i === 5, bk: bk });
   });
-  // due senza visita, uno con la visita scaduta e uno in scadenza
-  PROVA.forEach(function (r, i) { if (i !== 2 && i !== 6) agg('med', 'prova-k' + i, { ok: true, sc: Utilities.formatDate(new Date(ora + (i === 8 ? -20 : i === 3 ? 15 : 200) * 864e5), FUSO, 'yyyy-MM-dd') }) });
+  // uno senza visita, due con la visita scaduta e uno in scadenza
+  PROVA.forEach(function (r, i) { if (i !== 2) agg('med', 'prova-k' + i, { ok: true, sc: Utilities.formatDate(new Date(ora + ({ 3: 15, 6: -45, 8: -20 }[i] || 150 + i * 9) * 864e5), FUSO, 'yyyy-MM-dd') }) });
   push_(io, { ops: ops }); conBlocco_(function () { ACCESSI_PROVA.forEach(function (a) { scriviPersona_({ email: a[0], nome: a[1], ruolo: a[2] }, pw) }) });
   aggiornaFoglio();
   console.log('Accessi di prova, tutti con password ' + pw + ': sara@example.com (segreteria), rita@example.com (responsabile), marta@example.com e luca@example.com (istruttori)');
