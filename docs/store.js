@@ -53,7 +53,12 @@ export async function open(onChange) {
   addEventListener('online', () => { st.online = true; cb(); sync() });
   addEventListener('offline', () => { st.online = false; cb() });
   document.addEventListener('visibilitychange', async () => { if (document.hidden) return; if (stale) { stale = false; await read(); cb() } sync() });
-  setInterval(() => document.hidden || sync(), 30000);
+  // Novità dagli altri: spesso mentre si usa l'app, più di rado se resta aperta e ferma, mai se è nascosta.
+  // Tutte le richieste contano sullo stesso account Google (30 insieme al massimo): i tempi variano un po', così i telefoni non chiedono tutti nello stesso istante.
+  let usata = Date.now(), ultima = Date.now();
+  for (const t of ['pointerdown', 'pointermove', 'keydown', 'scroll']) addEventListener(t, () => { const fermo = Date.now() - usata; usata = Date.now(); if (fermo > 6e4 && !document.hidden) sync() }, { capture: true, passive: true });
+  setInterval(() => { const f = Date.now() - usata, ogni = Math.max(f < 3e5 ? 6000 : f < 18e5 ? 15000 : 30000, Math.min(60000, errori && 5000 * 2 ** errori)) * (.85 + Math.random() * .3);
+    if (busy) ultima = Date.now(); else if (!document.hidden && Date.now() - ultima >= ogni) { ultima = Date.now(); sync() } }, 1000);
 }
 export const all = k => [...rec.values()].filter(r => r.kind === k && r.data);
 export const get = (k, i) => rec.get(key(k, i));
@@ -69,7 +74,7 @@ export async function put(list) {
   const save = async () => {
     await ready(); const t = tx('readwrite'), R = t.objectStore('rec'), O = t.objectStore('out'), end = done(t);
     for (const [k, n, base] of w) { R.put(n, k); if (!st.demo) { const g = O.get(k); g.onsuccess = () => O.put({ op: uid(), kind: n.kind, id: n.id, data: n.data, ts: n.ts, base: g.result ? g.result.base : base }, k) } }
-    await end; await count(); chan && chan.postMessage(1); cb(); clearTimeout(timer); timer = setTimeout(sync, 500);
+    await end; await count(); chan && chan.postMessage(1); cb(); clearTimeout(timer); timer = setTimeout(sync, 300);
   };
   st.saving = (st.saving || 0) + 1; const p = save().finally(() => st.saving--); await within(p, 4000);
 }
@@ -124,32 +129,37 @@ const altri = async () => { for (const c of st.centri) if (c.id !== st.c && (!vi
 const svuota = async c => { const d = c === st.c ? (await ready(), db) : await apri(c), t = d.transaction(['rec', 'out', 'meta'], 'readwrite'), end = done(t); for (const s of ['rec', 'out', 'meta']) t.objectStore(s).clear(); await end; if (c !== st.c) d.close(); attese(c, 0) };
 // la segreteria ha tolto l'accesso a questo centro: i suoi dati spariscono dal telefono e si passa a un altro
 async function perso() { await svuota(st.c); const l = await rpc('centri', {}); if (!l.length) throw new Denied('not_member'); LS('elenco', l); scegli(l[0].id); location.reload() }
+let errori = 0, visto = '';
 async function run() {
   if (st.demo || !st.me || st.needLogin) return;
+  let novita = false;
   try {
     for (let i = 0; i < 50; i++) {
       const t = tx('readonly').objectStore('out'), [ks, vs] = await Promise.all([req(t.getAllKeys(null, 200)), req(t.getAll(null, 200))]);
       if (!ks.length) break;
       const a = await rpc('push', { ops: vs });
       st.rejected += a.rejected.length;
-      await merge(a.records, { skew: a.now - Date.now() }, ks.map((k, j) => [k, vs[j].op]));
+      await merge(a.records, { skew: a.now - Date.now() }, ks.map((k, j) => [k, vs[j].op])); novita = true; cb();
       if (a.rejected.length) meta.seq = 0; // riprende dal server ciò che è stato rifiutato
     }
     const p = await rpc('pull', { since: meta.seq || 0 });
     const via = (LS('elenco') || []).filter(c => !p.centri.some(x => x.id === c.id)); st.centri = LS('elenco', p.centri); LS('io', p.me); for (const c of via) await svuota(c.id);
     await merge(p.records, { seq: p.seq, me: p.me, names: p.names, sheet: p.sheet || '', last: Date.now(), skew: p.now - Date.now() });
-    st.me = p.me; st.names = p.names; st.sheet = p.sheet; st.last = meta.last; st.online = true;
-    chan && chan.postMessage(1); cb(); await altri();
+    st.me = p.me; st.names = p.names; st.sheet = p.sheet; st.last = meta.last; errori = 0;
+    const v = JSON.stringify([p.me, p.names, p.centri, p.sheet]); if (p.records.length || v !== visto || !st.online) novita = true; visto = v; st.online = true;
+    if (novita) { chan && chan.postMessage(1); cb() } const q = st.altri; await altri(); if (st.altri !== q) cb();
   } catch (e) {
     if (e.message === 'centro') return perso().catch(async x => { if (x.message === 'not_member') { await wipe(); st.removed = true; cb() } });
-    if (e instanceof Net) st.online = false;
+    novita = true; if (e instanceof Net) { if (e.message === 'server' && !errori) novita = false; else st.online = false; errori++ }
     else if (e.message === 'not_member') { await wipe(); st.removed = true } // accesso tolto: via i dati dal telefono
     else if (e.message === 'login') { LS('auth', null); st.needLogin = true }
     else if (!(e instanceof Denied)) throw e;
+    if (novita) cb();
   }
-  cb();
 }
-export const sync = () => busy ||= (navigator.locks ? navigator.locks.request('centro-sync-' + nomeDb(st.c), run) : run()).finally(() => busy = null);
+// una modifica fatta mentre si sta già parlando con Google parte subito dopo, non al giro seguente
+let ancora = false;
+export const sync = () => { if (busy) { ancora = true; return busy } return busy = (navigator.locks ? navigator.locks.request('centro-sync-' + nomeDb(st.c), run) : run()).finally(() => { busy = null; if (ancora) { ancora = false; if (st.out) sync() } }) };
 
 export async function login(email, password) {
   const a = await http('login', { email, password }), mail = email.trim().toLowerCase();
