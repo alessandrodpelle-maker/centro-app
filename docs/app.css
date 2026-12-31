@@ -116,3 +116,5 @@ main{padding:10px 14px 18px}.tabs{margin:0 -14px 8px;padding:2px 14px}.tabs butt
 @media(min-width:1000px){.vf{justify-self:start;align-self:flex-start;width:fit-content}}
 .vf{margin:2px 0 8px;background:var(--redbg);color:var(--red);white-space:normal;text-align:left}
 .tag.g,.sheet td.vg{background:var(--grnbg);color:var(--grn)!important}.tag.y,.sheet td.vy{background:var(--yelbg);color:var(--yel)!important}.tag.x,.sheet td.vx{background:var(--red);color:var(--bg)!important}.sheet td.vr{background:var(--redbg);color:var(--red)}
+.tag.s{background:var(--ink);color:var(--bg)!important}
+.rep{border-left:4px solid var(--ink);padding:2px 0 4px 12px;margin:10px 0;overflow-wrap:anywhere}.rep p{margin:0}.rep .chip{margin-left:10px}.lk{text-align:left;text-decoration:underline;min-height:44px;padding:0}

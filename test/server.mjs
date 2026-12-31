@@ -20,7 +20,7 @@ export function google() {
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) }, Session: { getEffectiveUser: () => ({ getEmail: () => 'Centro@example.com' }) },
     ScriptApp: { getProjectTriggers: () => trig, newTrigger: h => ({ timeBased: () => ({ everyMinutes: () => ({ create: () => trig.push({ getHandlerFunction: () => h }) }) }) }) },
     ContentService: { MimeType: { JSON: 1 }, createTextOutput: t => ({ setMimeType: () => t }) },
-    Utilities: { Charset: { UTF_8: 1 }, DigestAlgorithm: { SHA_256: 1 }, getUuid: () => crypto.randomUUID(), computeHmacSha256Signature: (t, k) => bytes(crypto.createHmac('sha256', k).update(t).digest()), computeDigest: (_, t) => bytes(crypto.createHash('sha256').update(t).digest()), formatDate: d => d.toLocaleDateString('sv', { timeZone: 'Europe/Rome' }) } };
+    Utilities: { Charset: { UTF_8: 1 }, DigestAlgorithm: { SHA_256: 1 }, getUuid: () => crypto.randomUUID(), computeHmacSha256Signature: (t, k) => bytes(crypto.createHmac('sha256', k).update(t).digest()), computeDigest: (_, t) => bytes(crypto.createHash('sha256').update(t).digest()), formatDate: (d, _, f) => f === 'HH:mm' ? d.toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString('sv', { timeZone: 'Europe/Rome' }) } };
   vm.createContext(G); vm.runInContext(fs.readFileSync(new URL('../google/Code.gs', import.meta.url), 'utf8'), G);
   const post = o => JSON.parse(G.doPost({ postData: { contents: JSON.stringify(o) } }));
   return { G, ss, fogli, props, cache, trig, log, post, get: n => [...fogli, ...arch].find(f => f.n === n)?.v };

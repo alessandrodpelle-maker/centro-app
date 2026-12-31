@@ -9,7 +9,9 @@ var DATI = '_dati', PERSONE = '_persone', STORICO = '_storico', FUSO = 'Europe/R
 var T_DATI = ['tipo', 'id', 'dati', 'ora', 'autore', 'conflitto', 'seq', 'op'];
 var T_PERS = ['email', 'nome', 'ruolo', 'sale', 'impronta', 'uid', 'ver'];
 var T_STOR = ['op', 'tipo', 'id', 'dati', 'ora', 'autore', 'applicata', 'conflitto'];
-var RUOLI = ['admin', 'lead', 'staff'], TIPI = ['period', 'group', 'kid', 'att', 'day', 'med']; // med = visita medica: la leggono tutti, la scrive solo la segreteria
+var RUOLI = ['admin', 'lead', 'staff'], TIPI = ['period', 'group', 'kid', 'att', 'day', 'med', 'rep'];
+// rep = segnalazione del giorno (giorno|bambino|codice): la scrivono tutti, ognuno cambia solo le sue, segreteria e responsabile le possono togliere
+// med = visita medica: la leggono tutti, la scrive solo la segreteria
 
 // ---------- attivazione
 function configura() {
@@ -162,9 +164,9 @@ function push_(io, a) {
     var scrivi = function (i) { if (i < prima) toccate[i] = 1 };
     ops.forEach(function (o) {
       var k = String(o.kind), id = String(o.id), d = o.data === null || o.data === undefined ? '' : JSON.stringify(o.data);
-      var puo = io.ruolo === 'admin' || (io.ruolo === 'lead' && (k === 'kid' || k === 'att' || k === 'day')) || (k === 'att' && d !== '');
-      if (TIPI.indexOf(k) < 0 || !/^[\w|.:-]{1,200}$/.test(id) || !/^[\w-]{8,60}$/.test(String(o.op)) || d.length > 45000 || !puo) { no.push(o.op); if (dove[k + '|' + id] !== undefined) fuori[dove[k + '|' + id]] = 1; return }
       var i = dove[k + '|' + id], v = i === undefined ? null : R[i], C = CacheService.getScriptCache();
+      var puo = k === 'rep' ? !v || String(v[4]) === io.email || (d === '' && io.ruolo !== 'staff') : io.ruolo === 'admin' || (io.ruolo === 'lead' && (k === 'kid' || k === 'att' || k === 'day')) || (k === 'att' && d !== '');
+      if (TIPI.indexOf(k) < 0 || !/^[\w|.:-]{1,200}$/.test(id) || !/^[\w-]{8,60}$/.test(String(o.op)) || d.length > 45000 || !puo) { no.push(o.op); if (dove[k + '|' + id] !== undefined) fuori[dove[k + '|' + id]] = 1; return }
       if (v && (String(v[7]) === String(o.op) || C.get('op_' + o.op))) { fuori[i] = 1; return }
       var t = Math.min(Number(o.ts) || 0, ora + 5000), visto = v && Number(o.base || 0) >= Number(v[6]);
       // modifica fatta senza aver visto quella di un altro, con esito diverso
@@ -174,8 +176,8 @@ function push_(io, a) {
         var riga = [k, id, d, String(t), io.email, urto ? '1' : '', String(++seq), String(o.op)];
         if (v) { R[i] = riga; scrivi(i) } else { i = dove[k + '|' + id] = R.length; R.push(riga) }
         if (k === 'kid' && d === '') {
-          via.push(id); var m = dove['med|' + id];
-          if (m !== undefined && String(R[m][2]) !== '') { R[m] = ['med', id, '', String(t), io.email, '', String(++seq), casuale_()]; scrivi(m) }
+          via.push(id); // con la scheda spariscono presenze, note, visita e segnalazioni, anche quelle che chi elimina non ha ancora ricevuto
+          for (var m = 0; m < R.length; m++) if (R[m][0] !== 'kid' && String(R[m][2]) !== '' && String(R[m][1]).split('|').indexOf(id) >= 0) { R[m] = [R[m][0], R[m][1], '', String(t), io.email, '', String(++seq), casuale_()]; scrivi(m) }
         }
       } else if (urto) { v[5] = '1'; v[6] = String(++seq); scrivi(i) }
       C.put('op_' + o.op, '1', 21600); storia.push([String(o.op), k, id, d, String(t), io.email, vince ? '1' : '', urto ? '1' : '']); fuori[i] = 1;
@@ -191,7 +193,7 @@ function push_(io, a) {
 /** Eliminata una scheda, i suoi dati non restano nello storico. */
 function dimentica_(ids) {
   var s = foglio_(STORICO), r = righe_(STORICO, 8); if (!r.length) return;
-  s.getRange(2, 4, r.length, 1).setValues(r.map(function (x) { return [ids.some(function (i) { return x[2] === i || String(x[2]).slice(-i.length - 1) === '|' + i }) ? '' : x[3]] }));
+  s.getRange(2, 4, r.length, 1).setValues(r.map(function (x) { return [ids.some(function (i) { return String(x[2]).split('|').indexOf(i) >= 0 }) ? '' : x[3]] }));
 }
 function pull_(io, a) {
   var da = Number(a.since) || 0, C = CacheService.getScriptCache(), s = C.get('seq'), l = [];
@@ -211,8 +213,9 @@ function aggiornaFoglio() {
   // si legge con il blocco, si scrive senza: i telefoni non devono aspettare
   var righe = conBlocco_(function () { P.setProperty('daRifare', ''); return righe_(DATI, 8) });
   try {
-    var V = { period: [], group: [], kid: [] }, pres = {}, note = {}, vis = {};
-    righe.forEach(function (r) { if (r[2] === '') return; var x = rec_(r); if (x.kind === 'att') pres[x.id] = x.data.p; else if (x.kind === 'day') note[x.id] = x.data.t; else if (x.kind === 'med') vis[x.id] = x.data; else { x.data.id = x.id; V[x.kind].push(x.data) } });
+    var V = { period: [], group: [], kid: [] }, pres = {}, note = {}, vis = {}, segn = [], chi_ = {};
+    persone_(true).forEach(function (p) { chi_[p.email] = p.nome });
+    righe.forEach(function (r) { if (r[2] === '') return; var x = rec_(r); if (x.kind === 'att') pres[x.id] = x.data.p; else if (x.kind === 'day') note[x.id] = x.data.t; else if (x.kind === 'rep') segn.push({ d: x.id.split('|')[0], k: x.id.split('|')[1], ts: x.ts, chi: chi_[x.by] || x.by, t: x.data.t }); else if (x.kind === 'med') vis[x.id] = x.data; else { x.data.id = x.id; V[x.kind].push(x.data) } });
     var oggi = Utilities.formatDate(new Date(), FUSO, 'yyyy-MM-dd'), pp = V.period.sort(function (a, b) { return a.days[0] < b.days[0] ? -1 : 1 });
     var per = pp.filter(function (p) { return p.days[p.days.length - 1] >= oggi })[0] || pp[pp.length - 1], gg = V.group.sort(function (a, b) { return a.ord - b.ord });
     var K = V.kid.sort(function (a, b) { return (a.cog + ' ' + a.nome).localeCompare(b.cog + ' ' + b.nome) }), nome = {}; gg.forEach(function (g) { nome[g.id] = g.name });
@@ -224,12 +227,13 @@ function aggiornaFoglio() {
     var slot = function (k, d) { return ((k.bk || {})[per.id] || {})[d] || {} }, cibo = function (k, d) { var s = slot(k, d); return s.c && s.c !== 'P' && P1[s.l] || '' };
     // un solo valore se è uguale in tutti i giorni, altrimenti giorno per giorno
     var pranzo = function (k) { var g = giorni.filter(function (d) { return cibo(k, d) }), u = g.map(function (d) { return cibo(k, d) }); return u.every(function (x) { return x === u[0] }) ? u[0] || '' : g.map(function (d) { return breve(d) + ' ' + cibo(k, d) }).join(', ') };
-    var testa = giorni.map(lungo).concat(['COGNOME', 'NOME', 'DATA'], giorni.map(breve), ['PRANZO', 'A / P', 'NOTE', 'FOTO', 'USCITA', 'DELEGHE', 'N. telefono', 'ALLERGIE', 'FARMACI', 'VISITA MEDICA', 'SCADENZA VISITA', 'EMAIL', 'NOTE DEL GIORNO', 'GRUPPO']);
+    var testa = giorni.map(lungo).concat(['COGNOME', 'NOME', 'DATA'], giorni.map(breve), ['PRANZO', 'A / P', 'NOTE', 'FOTO', 'USCITA', 'DELEGHE', 'N. telefono', 'ALLERGIE', 'FARMACI', 'VISITA MEDICA', 'SCADENZA VISITA', 'EMAIL', 'NOTE DEL GIORNO', 'SEGNALAZIONI', 'GRUPPO']);
     var tavola = function (id, nomeF, prev, qui) {
       var chi = K.filter(function (k) { return id === 'tutti' || giorni.some(function (d) { return prev(k, d) || qui(k, d) }) });
       return { id: id, nome: nomeF, giorni: id === 'tutti' ? 0 : giorni.length, bimbi: chi.length, testa: id === 'tutti' ? testa.slice(giorni.length) : testa, righe: chi.map(function (k) {
         return (id === 'tutti' ? [] : giorni.map(function (d) { return qui(k, d) })).concat([k.cog, k.nome, k.nas || ''], giorni.map(function (d) { return slot(k, d).c || '' }), [pranzo(k), ap(k), k.note, k.nofoto ? 'NO' : '', si(k.usc), del(k), tel(k), k.all, k.far, visita_(vis[k.id]), vis[k.id] && vis[k.id].sc ? vis[k.id].sc.split('-').reverse().join('/') : '', mail(k),
-          giorni.filter(function (d) { return note[d + '|' + k.id] }).map(function (d) { return breve(d) + ': ' + note[d + '|' + k.id] }).join('; '), nome[k.gr] || '']);
+          giorni.filter(function (d) { return note[d + '|' + k.id] }).map(function (d) { return breve(d) + ': ' + note[d + '|' + k.id] }).join('; '),
+          segn.filter(function (s) { return s.k === k.id && giorni.indexOf(s.d) >= 0 }).sort(function (a, b) { return a.ts - b.ts }).map(function (s) { return breve(s.d) + ' ' + Utilities.formatDate(new Date(s.ts), FUSO, 'HH:mm') + ' ' + s.chi + ': ' + s.t }).join('; ').slice(0, 40000), nome[k.gr] || '']);
       }), totali: id === 'tutti' ? null : giorni.map(function (d) { return chi.filter(function (k) { return qui(k, d) }).length }).concat(['PRESENTI', '', 'PREVISTI'], giorni.map(function (d) { return chi.filter(function (k) { return prev(k, d) }).length })) };
     };
     var pres_ = function (l) { return function (k, d) { return !!pres[d + '|' + l + '|' + k.id] } }, tavole = [];
