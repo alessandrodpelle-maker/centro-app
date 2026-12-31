@@ -89,7 +89,7 @@ const dform = () => open(head('Istruttori e gruppi') + `<form class="db" id="df"
 
 // ---- schermate
 const dels = k => Array.isArray(k.del) ? k.del : [];
-const tags = (k, l) => [l && l !== 'acc' && l !== 'pra' && dels(k).length && ['', 'Delegati: ' + dels(k).map(d => d.nome + (d.rel ? ' (' + d.rel + ')' : '')).join(', ')], l === 'pra' && eats(k) && ['', LUN[eats(k)]], k.all && ['r', 'Allergia: ' + k.all], k.far && ['f', 'Farmaci: ' + k.far], k.ant && ['', 'Anticipo'], k.post && ['', 'Posticipo'], k.nofoto && ['r', 'No foto'], k.usc && ['', 'Esce da solo'], visit(k)].filter(Boolean).map(t => `<span class="tag ${t[0]}">${esc(t[1])}</span>`).join('');
+const tags = (k, l) => [l && l !== 'acc' && l !== 'pra' && dels(k).length && ['', 'Delegati: ' + dels(k).map(d => d.nome + (d.rel ? ' (' + d.rel + ')' : '')).join(', ')], l === 'pra' && eats(k) && ['', LUN[eats(k)]], k.all && ['r', 'Allergia: ' + k.all], k.far && ['f', 'Farmaci: ' + k.far], k.ant && ['p', 'Anticipo'], k.post && ['p', 'Posticipo'], k.nofoto && ['r', 'No foto'], k.usc && ['', 'Esce da solo'], visit(k)].filter(Boolean).map(t => `<span class="tag ${t[0]}">${esc(t[1])}</span>`).join('');
 const who = r => { const d = new Date(r.ts); return `${esc(st.names[r.by] || r.by)} alle ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` };
 // nell'elenco solo un post-it: il testo si legge aprendo il profilo
 const rtag = k => { const n = reps(k).length; return n ? ` <span class="post" role="img" aria-label="${n === 1 ? 'C’è una segnalazione' : 'Ci sono ' + n + ' segnalazioni'}" title="Segnalazioni: ${n}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v10l-6 6H4z"/><path d="M14 20v-6h6M8 9h8M8 13h3"/></svg>${n > 1 ? n : ''}</span>` : '' };
