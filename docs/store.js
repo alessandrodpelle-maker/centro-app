@@ -121,6 +121,13 @@ export async function wipe() {
   rec.clear(); meta = {}; Object.assign(st, { me: null, names: {}, out: 0, last: 0, needLogin: false }); chan && chan.postMessage(1);
 }
 export const logout = async () => { const t = meta.auth?.access; await wipe(); if (t) http('/auth/v1/logout', {}, t).catch(() => {}); cb() };
-export async function startDemo(rows) { await setMeta({ me: { email: 'prova', name: 'Prova', role: 'admin' }, names: { prova: 'Prova' } }); await read(); await put(rows) }
+// Prova: ingressi simulati, stessi dati per tutti. null = torna alla schermata d'ingresso.
+export const DEMO = { sara: ['Sara', 'admin'], rita: ['Rita', 'lead'], marta: ['Marta', 'staff'] };
+export async function demoAs(id, rows) {
+  const names = { prova: 'Sara' }; for (const k in DEMO) names[k] = DEMO[k][0];
+  const as = i => setMeta({ names, me: i ? { email: i, name: DEMO[i][0], role: DEMO[i][1] } : null }).then(read);
+  if (id && !rec.size) { await as('sara'); await put(rows) }
+  await as(id); chan && chan.postMessage(1);
+}
 // Chiede al browser di non cancellare i dati. false = potrebbe cancellarli (es. Brave con pulizia alla chiusura).
 export const persist = async () => { try { return await navigator.storage.persist() } catch { return false } };
