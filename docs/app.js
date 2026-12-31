@@ -134,7 +134,9 @@ async function people() {
 
 // ---- azioni
 const cur = (k, i) => db.get(k, i)?.data ?? null;
-const change = async (list, msg) => { const old = list.map(([k, i]) => [k, i, cur(k, i)]); try { await db.put(list) } catch { return toast('Non salvato: spazio o memoria del telefono non disponibile') } if (msg) toast(msg, () => db.put(old.map(o => !o[2] && (o[0] === 'att' || o[0] === 'day') ? [o[0], o[1], o[0] === 'att' ? { p: 0 } : { t: '' }] : o))) };
+const waiting = e => toast(e.message === 'attesa' ? 'Salvataggio in attesa: chiudi le altre finestre di questa app' : 'Non salvato: memoria del telefono non disponibile. Chiudi e riapri l’app');
+addEventListener('unhandledrejection', () => toast('Qualcosa non ha funzionato. Chiudi e riapri l’app'));
+const change = async (list, msg) => { const old = list.map(([k, i]) => [k, i, cur(k, i)]); try { await db.put(list) } catch (e) { return waiting(e) } if (msg) toast(msg, () => db.put(old.map(o => !o[2] && (o[0] === 'att' || o[0] === 'day') ? [o[0], o[1], o[0] === 'att' ? { p: 0 } : { t: '' }] : o))) };
 const act = {
   go: i => { ui.v = i; ui.q = ''; draw(1) }, day: i => { ui.day = i; draw() }, list: i => { ui.list = i; ui.q = ''; draw(1) }, jump: i => { ui.list = i; draw() }, only: () => { ui.only = !ui.only; draw() },
   tick: i => { const k = kid(i), p = here(k, ui.list) ? 0 : 1; change([['att', attId(k, ui.list), { p }]], k.nome + (p ? ' presente' : ': presenza tolta')); document.querySelector(`.tick[data-id="${CSS.escape(i)}"]`)?.focus({ preventScroll: true }) },
@@ -150,7 +152,7 @@ const act = {
   del: i => { const k = kid(i); close(); change([['kid', i, null], ...['att', 'day'].flatMap(t => db.all(t).filter(r => r.id.endsWith('|' + i)).map(r => [t, r.id, null]))], k.nome + ' eliminato dalla lista') },
   groups: () => { GD = G.map(g => ({ ...g })); gform() }, gadd: () => { gread(); GD.push({ id: 'g' + db.newId(), name: '' }); gform(); $('gn-' + (GD.length - 1)).focus() }, gdel: i => { gread(); GD.splice(+i, 1); gform() },
   copy: () => { const t = kitchen().t; navigator.clipboard.writeText(t).then(() => toast('Messaggio copiato'), () => toast(t)) },
-  as: async i => { await db.demoAs(i, demoRows(iso)); if ($('dg').open) close(); ui.v = 'app'; ui.q = ''; draw(1); toast(`Sei dentro come ${RN[st.me.role][0].toLowerCase()}`) }, door: async () => { close(); await db.demoAs(null); draw() },
+  as: i => { db.demoAs(i, demoRows(iso))?.catch(waiting); if ($('dg').open) close(); ui.v = 'app'; ui.q = ''; draw(1); toast(`Sei dentro come ${RN[st.me.role][0].toLowerCase()}`) }, door: () => { close(); db.demoAs(null); draw() },
   out: async () => { if (st.out && !act.sure) { act.sure = 1; $('er2').textContent = `Ci sono ${st.out} modifiche non inviate: andranno perse. Tocca ancora per confermare.`; return } act.sure = 0; close(); await db.logout(); try { localStorage.removeItem('centro-ui') } catch {} location.reload() },
   mdel: async e => { try { await db.rpc('del_member', { p_email: e }); people() } catch { toast('Non riuscito: serve la rete') } },
   upd: () => { navigator.serviceWorker.getRegistration().then(r => r?.waiting?.postMessage('aggiorna')) }
@@ -190,5 +192,5 @@ document.addEventListener('submit', async e => { e.preventDefault(); const f = e
     const id = 'p' + db.newId(); close(); ui.per = id; ui.day = ''; change([['period', id, { name: n, days }]], 'Periodo creato. Ora aggiungi i giorni nelle schede dei bambini.') }
   if (f === 'mf') { if (!g('m-n') || !/^\S+@\S+\.\S+$/.test(g('m-e'))) return err('Servono nome ed email valida.'); try { await db.rpc('set_member', { p_email: g('m-e'), p_name: g('m-n'), p_role: g('m-r') }); people() } catch { err('Non riuscito. Controlla la rete e i dati.') } }
 });
-await db.open(() => draw()); if (st.demo && st.me?.email === 'prova') await db.demoAs('sara'); draw(1); db.sync();
+await db.open(() => draw()); draw(1); db.sync();
 if ('serviceWorker' in navigator) { const had = navigator.serviceWorker.controller; navigator.serviceWorker.register('sw.js').then(r => { const w = () => r.waiting && navigator.serviceWorker.controller && ($('toast').innerHTML = '<span>È pronta una nuova versione</span><button data-a="upd">Aggiorna</button>', $('toast').hidden = false); w(); r.onupdatefound = () => { const n = r.installing; n.onstatechange = () => n.state === 'installed' && w() } }); navigator.serviceWorker.oncontrollerchange = () => had && location.reload() }
