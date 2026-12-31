@@ -11,7 +11,7 @@ Web app installabile (Android, iPhone, computer) per le presenze di un piccolo c
 - Da 1000 px di larghezza la sezione Bambini diventa una tabella da compilare con la tastiera.
 - `store.js`: dati in IndexedDB, coda delle modifiche, invio. Vale l'ultima modifica; se due persone cambiano la stessa presenza senza vedersi, compare "Da controllare". Lo storico è nella scheda `_storico` dell'archivio.
 - A ogni pubblicazione cambiare `V` in `docs/sw.js`, altrimenti i telefoni restano alla versione vecchia.
-- Prove: `npm i`, `node --test test/google.test.mjs`, `node test/e2e.mjs` (telefono) e `node test/pc.mjs` (PC) e `node test/piccoli.mjs` (schermi piccoli) e `node test/passaggio.mjs` (prova e cambio di foglio), con Chrome.
+- Prove: `npm i`, `node --test test/google.test.mjs`, `node test/e2e.mjs` (telefono) e `node test/pc.mjs` (PC) e `node test/piccoli.mjs` (schermi piccoli) e `node test/passaggio.mjs` (prova e cambio di foglio), `node test/calendario.mjs` (calendario e periodi), `node test/testo.mjs` (grandezza del testo) e `node test/visite.mjs` (dati di prova), con Chrome.
 
 Non provato su iPhone reale. Mancano: importazione Excel, cancellazione automatica a fine periodo.
 Mai mettere dati reali nel codice o nel repository.

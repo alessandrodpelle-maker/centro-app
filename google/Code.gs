@@ -52,8 +52,8 @@ function configuraProva() {
   configura(); var io = { email: 'sara@example.com', nome: 'Sara', ruolo: 'admin' };
   if (righe_(DATI, 8).some(function (r) { return r[0] === 'kid' && r[2] !== '' })) return console.log('Ci sono già dei bambini: non aggiungo quelli inventati.');
   var pw = casuale_().slice(0, 8), giorni = [], ops = [], ora = Date.now(), agg = function (k, id, d) { ops.push({ op: casuale_(), kind: k, id: id, data: d, ts: ora, base: 1e9 }) };
-  for (var n = 0; n < 10; n++) giorni.push(Utilities.formatDate(new Date(ora + n * 864e5), FUSO, 'yyyy-MM-dd'));
-  agg('period', 'prova-p', { name: 'Periodo di prova', days: giorni }); agg('group', 'prova-g1', { name: 'Infanzia', ord: 1 }); agg('group', 'prova-g2', { name: 'Primaria', ord: 2 });
+  for (var n = 0; giorni.length < 20; n++) { var g = Utilities.formatDate(new Date(ora + n * 864e5), FUSO, 'yyyy-MM-dd'), s = new Date(g + 'T12:00:00Z').getUTCDay(); if (s && s < 6) giorni.push(g) }
+  agg('period', 'prova-p', { name: 'Periodo di prova', days: giorni, a: giorni[0], b: giorni[19], wd: [1, 2, 3, 4, 5], off: [] }); agg('group', 'prova-g1', { name: 'Infanzia', ord: 1 }); agg('group', 'prova-g2', { name: 'Primaria', ord: 2 });
   PROVA.forEach(function (r, i) {
     var bk = { 'prova-p': {} }; giorni.forEach(function (d) { bk['prova-p'][d] = { c: r[4], l: r[4] === 'P' ? '' : r[5] } });
     agg('kid', 'prova-k' + i, { cog: r[0], nome: r[1], nas: (Number(giorni[0].slice(0, 4)) - r[2]) + '-01-1' + (i % 9), gr: 'prova-' + r[3], con: [{ chi: 'Mamma', tel: '333 555 01' + (10 + i), mail: 'genitore' + i + '@example.com' }], del: i % 2 ? [] : [{ nome: 'Carla Esempio', rel: 'Nonna', tel: '333 555 01' + (30 + i) }], all: r[7], far: i === 4 ? 'Sciroppo di esempio, un cucchiaio dopo pranzo' : '', note: '', ant: r[6] === 'A', post: r[6] === 'P', usc: r[2] > 9, nofoto: i === 5, bk: bk });

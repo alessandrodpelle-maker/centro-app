@@ -44,9 +44,9 @@ export const get = (k, i) => rec.get(key(k, i));
 
 // Scrive subito sul telefono; l'invio avviene quando possibile. data null = eliminato.
 export async function put(list) {
-  const w = list.map(([kind, id, data, by]) => {
+  const w = list.map(([kind, id, data, by, at]) => {
     const k = key(kind, id), old = rec.get(k), base = old ? old.seq : 0;
-    const n = { kind, id, data, by: by || st.me.email, conflict: false, seq: base, ts: Math.max(Date.now() + (meta.skew || 0), (old ? old.ts : 0) + 1) };
+    const n = { kind, id, data, by: by || st.me.email, conflict: false, seq: base, ts: at || Math.max(Date.now() + (meta.skew || 0), (old ? old.ts : 0) + 1) };
     rec.set(k, n); return [k, n, base];
   });
   cb(); // si vede subito, il salvataggio segue

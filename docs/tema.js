@@ -9,16 +9,21 @@
   // qualunque colore si scelga, il testo resta leggibile (contrasto almeno 4,5)
   const coppia = (c, notte) => {
     if (!notte) return [c, ['#1b1530', '#ffffff', '#000000'].find(t => contrasto(c, t) >= 4.5)];
+    if (c === '#ffffff') return ['#000000', '#ffffff']; // il bianco di notte diventa nero
     let a = rgb(c); while (lum(hex(a)) > .04) a = a.map(x => x * .92);
     return [hex(a), hex(rgb(c).map(x => x + (255 - x) * .78))];
   };
+  // grandezza del testo: normale = 1
+  const ZOOM = { xs: .85, s: .92, '': 1, l: 1.12, xl: 1.25 };
   const applica = () => {
+    document.documentElement.style.setProperty('--z', ZOOM[leggi('centro-testo')] || 1); document.documentElement.style.setProperty('--zr', Math.min(1, ZOOM[leggi('centro-testo')] || 1)); // la riga del ruolo non cresce: deve stare in una riga sola
     const v = leggi('centro-tema'), r = document.documentElement, [sun, on] = coppia(self.colore(), v ? v === 'dark' : scuro.matches);
     if (v) r.dataset.theme = v; else delete r.dataset.theme;
     r.style.setProperty('--sun', sun); r.style.setProperty('--on', on); document.querySelector('meta[name=theme-color]').content = sun;
   };
   self.tema = v => { if (v !== undefined) { scrivi('centro-tema', v); applica() } return leggi('centro-tema') };
   self.colore = v => { if (v !== undefined) { scrivi('centro-colore', v); applica() } const c = leggi('centro-colore'); return /^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : AZZURRO };
+  self.testo = v => { if (v !== undefined) { scrivi('centro-testo', v); applica() } const t = leggi('centro-testo'); return ZOOM[t] ? t : '' }; self.ZOOM = ZOOM;
   self.coppia = coppia; self.contrasto = contrasto;
   applica(); scuro.addEventListener('change', applica);
 }
