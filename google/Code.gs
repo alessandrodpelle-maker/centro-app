@@ -9,7 +9,7 @@
  */
 var DATI = '_dati', PERSONE = '_persone', STORICO = '_storico', FUSO = 'Europe/Rome';
 var T_DATI = ['tipo', 'id', 'dati', 'ora', 'autore', 'conflitto', 'seq', 'op'];
-var T_PERS = ['email', 'nome', 'ruolo', 'sale', 'impronta', 'uid', 'ver', 'centri'];
+var T_PERS = ['email', 'nome', 'ruolo', 'sale', 'impronta', 'uid', 'ver', 'centri', 'note'];
 // Più centri, ognuno con archivio, storico e foglio leggibile propri. CEN è il centro di cui ci si sta occupando:
 // lo decide doPost dopo aver controllato che la persona vi sia abilitata.
 var CEN = 'c1', CENTRI_INIZIALI = ['Zanè', 'Piovene'], SPAZI_INIZIALI = ['Palasport', 'Bocciodromo', 'Spalti', 'Parco giochi'];
@@ -34,7 +34,8 @@ function creaCentro_(id, nome) {
 var T_STOR = ['op', 'tipo', 'id', 'dati', 'ora', 'autore', 'applicata', 'conflitto'];
 var RUOLI = ['admin', 'lead', 'staff'], TIPI = ['period', 'group', 'kid', 'att', 'day', 'med', 'rep', 'room', 'use', 'duty'];
 // room = spazio, use = turno di un gruppo in uno spazio (giorno|codice), duty = gruppo assegnato a una persona
-// rep = segnalazione del giorno (giorno|bambino|codice): la scrivono tutti, ognuno cambia solo le sue, segreteria e responsabile le possono togliere
+// le note nella scheda (kid) le scrivono la segreteria e chi è autorizzato da lei, persona per persona
+// rep = segnalazione del giorno (giorno|bambino|codice): la scrivono responsabile e istruttori, ognuno cambia solo le sue, segreteria e responsabile le possono togliere
 // med = visita medica: la leggono tutti, la scrive solo la segreteria
 
 // ---------- attivazione
@@ -82,6 +83,9 @@ var PROVA2 = [['Acquachiara', 'Bianca', 7, 'g1', 'G', 'm', '', ''],
   ['Pratolino', 'Greta', 6, 'g1', 'P', '', '', ''],
   ['Vallelunga', 'Bruno', 11, 'g2', 'M', '', '', '']];
 var ACCESSI_PROVA = [['sara@example.com', 'Sara', 'admin', ['c1', 'c2']], ['rita@example.com', 'Rita', 'lead', ['c1', 'c2']], ['paolo@example.com', 'Paolo', 'lead', ['c1', 'c2']], ['marta@example.com', 'Marta', 'staff', ['c1', 'c2']], ['luca@example.com', 'Luca', 'staff', ['c1']]];
+// note: caratteristiche del bambino, restano nella scheda; segnalazioni del primo giorno: bambino, autore, testo
+var NOTE_PROVA = { c1: { 2: 'Dislessico: leggere insieme le istruzioni dei giochi.', 4: 'Porta gli occhiali, toglierli prima dei giochi con la palla.', 7: 'A volte indisponente: meglio parlargli da solo.' }, c2: { 0: 'Dislessica: leggere insieme le istruzioni dei giochi.', 3: 'Timido, all’inizio va coinvolto nei giochi.' } };
+var SEGN_PROVA = { c1: [[4, 'marta', 'Caduto in cortile, piccolo graffio al ginocchio. Medicato, da dire ai genitori.'], [9, 'luca', 'Ha mangiato poco a pranzo.'], [2, 'rita', 'Ha litigato con Oscar per il pallone, poi hanno fatto pace.']], c2: [[1, 'paolo', 'Stanco dopo la piscina, oggi ha dormito un po’.'], [3, 'marta', 'Ha litigato con Elia per il pallone, poi hanno fatto pace.']] };
 /** Prepara tutto e aggiunge bambini e accessi inventati, per provare senza dati veri. */
 function configuraProva() {
   configura(); var pw = casuale_().slice(0, 8), pieni = 0;
@@ -98,13 +102,14 @@ function riempiProva_(PROVA) {
   agg('period', 'prova-p', { name: 'Periodo di prova', days: giorni, a: giorni[0], b: giorni[19], wd: [1, 2, 3, 4, 5], off: [] }); agg('group', 'prova-g1', { name: 'Infanzia', ord: 1 }); agg('group', 'prova-g2', { name: 'Primaria', ord: 2 });
   PROVA.forEach(function (r, i) {
     var bk = { 'prova-p': {} }; giorni.forEach(function (d) { bk['prova-p'][d] = { c: r[4], l: r[4] === 'P' ? '' : r[5] } });
-    agg('kid', 'prova-k' + i, { cog: r[0], nome: r[1], nas: (Number(giorni[0].slice(0, 4)) - r[2]) + '-01-1' + (i % 9), gr: 'prova-' + r[3], con: [{ chi: 'Mamma', tel: '333 555 01' + (10 + i), mail: 'genitore' + i + '@example.com' }], del: i % 2 ? [] : [{ nome: 'Carla Esempio', rel: 'Nonna', tel: '333 555 01' + (30 + i) }], all: r[7], far: i === 4 ? 'Sciroppo di esempio, un cucchiaio dopo pranzo' : '', note: '', ant: r[6] === 'A', post: r[6] === 'P', usc: r[2] > 9, nofoto: i === 5, bk: bk });
+    agg('kid', 'prova-k' + i, { cog: r[0], nome: r[1], nas: (Number(giorni[0].slice(0, 4)) - r[2]) + '-01-1' + (i % 9), gr: 'prova-' + r[3], con: [{ chi: 'Mamma', tel: '333 555 01' + (10 + i), mail: 'genitore' + i + '@example.com' }], del: i % 2 ? [] : [{ nome: 'Carla Esempio', rel: 'Nonna', tel: '333 555 01' + (30 + i) }], all: r[7], far: i === 4 ? 'Sciroppo di esempio, un cucchiaio dopo pranzo' : '', note: NOTE_PROVA[CEN][i] || '', ant: r[6] === 'A', post: r[6] === 'P', usc: r[2] > 9, nofoto: i === 5, bk: bk });
   });
   // uno senza visita, due con la visita scaduta e uno in scadenza
   PROVA.forEach(function (r, i) { if (i !== 2) agg('med', 'prova-k' + i, { ok: true, sc: Utilities.formatDate(new Date(ora + ({ 3: 15, 6: -45, 8: -20 }[i] || 150 + i * 9) * 864e5), FUSO, 'yyyy-MM-dd') }) });
   agg('duty', 'marta@example.com', { g: 'prova-g1' }); agg('duty', CEN === 'c1' ? 'luca@example.com' : 'paolo@example.com', { g: 'prova-g2' });
   giorni.forEach(function (d) { [['g1', 'r1', '08:00', '10:00'], ['g1', 'r2', '10:00', '12:00'], ['g1', 'r4', '14:00', '16:00'], ['g2', 'r4', '08:00', '10:00'], ['g2', 'r1', '10:00', '12:00'], ['g2', 'r3', '14:00', '17:00']].forEach(function (t, i) { agg('use', d + '|prova-u' + i, { g: 'prova-' + t[0], r: t[1], a: t[2], b: t[3] }) }) });
   for (var j = 0; j < ops.length; j += 200) push_(io, { ops: ops.slice(j, j + 200) });
+  SEGN_PROVA[CEN].forEach(function (s, i) { push_({ email: s[1] + '@example.com', ruolo: s[1] === 'rita' || s[1] === 'paolo' ? 'lead' : 'staff' }, { ops: [{ op: casuale_(), kind: 'rep', id: giorni[0] + '|prova-k' + s[0] + '|prova-s' + i, data: { t: s[2] }, ts: ora, base: 0 }] }) });
 }
 /** Toglie bambini e accessi inventati, lascia tutto il resto. */
 function svuotaProva() {
@@ -156,15 +161,15 @@ function righe_(n, col) { var f = foglio_(n), u = f.getLastRow(); return u < 2 ?
 // ---------- persone e accessi
 function persone_(fresco) {
   var C = CacheService.getScriptCache(), c = !fresco && C.get('persone'); if (c) return JSON.parse(c);
-  var l = righe_(PERSONE, 8).map(function (r, i) { return { riga: i + 2, email: String(r[0]), nome: String(r[1]), ruolo: String(r[2]), sale: String(r[3]), impronta: String(r[4]), uid: String(r[5]), ver: String(r[6]), centri: String(r[7]).split(',').filter(Boolean) } }).filter(function (p) { return p.email });
+  var l = righe_(PERSONE, 9).map(function (r, i) { return { riga: i + 2, email: String(r[0]), nome: String(r[1]), ruolo: String(r[2]), sale: String(r[3]), impronta: String(r[4]), uid: String(r[5]), ver: String(r[6]), centri: String(r[7]).split(',').filter(Boolean), note: String(r[8]) === '1' } }).filter(function (p) { return p.email });
   C.put('persone', JSON.stringify(l), 600); return l;
 }
 function trova_(l, m) { return l.filter(function (p) { return p.email === m })[0] }
 function scriviPersona_(d, pw) {
-  var p = trova_(persone_(true), d.email), f = foglio_(PERSONE), n = p || { riga: f.getLastRow() + 1, email: d.email, uid: casuale_(), ver: '0', sale: '', impronta: '', centri: [] };
-  n.nome = d.nome.replace(/^[=+@'-]+/, '') || '?'; n.ruolo = d.ruolo; if (d.centri) n.centri = d.centri; else if (!n.centri.length) n.centri = d.ruolo === 'lead' ? centri_().map(function (c) { return c.id }) : ['c1']; // i responsabili partono abilitati a tutti i centri, la segreteria può toglierli
+  var p = trova_(persone_(true), d.email), f = foglio_(PERSONE), n = p || { riga: f.getLastRow() + 1, email: d.email, uid: casuale_(), ver: '0', sale: '', impronta: '', centri: [], note: false };
+  n.nome = d.nome.replace(/^[=+@'-]+/, '') || '?'; n.ruolo = d.ruolo; if (d.note !== undefined) n.note = d.note; if (d.ruolo === 'admin') n.note = false; if (d.centri) n.centri = d.centri; else if (!n.centri.length) n.centri = d.ruolo === 'lead' ? centri_().map(function (c) { return c.id }) : ['c1']; // i responsabili partono abilitati a tutti i centri, la segreteria può toglierli
   if (pw) { n.sale = casuale_(); n.impronta = impronta_(n.sale + pw); n.ver = String(Number(n.ver) + 1) }
-  posto_(f, n.riga); f.getRange(n.riga, 1, 1, 8).setNumberFormat('@').setValues([[n.email, n.nome, n.ruolo, n.sale, n.impronta, n.uid, n.ver, n.centri.join(',')]]);
+  posto_(f, n.riga); f.getRange(n.riga, 1, 1, 9).setNumberFormat('@').setValues([[n.email, n.nome, n.ruolo, n.sale, n.impronta, n.uid, n.ver, n.centri.join(','), n.note ? '1' : '']]);
   SpreadsheetApp.flush(); CacheService.getScriptCache().remove('persone'); return n; // prima si scrive davvero, altrimenti un telefono che legge ora rimette in memoria la password vecchia
 }
 function nuovaSessione_(p) {
@@ -192,13 +197,13 @@ function miaPassword_(io, a) {
   return conBlocco_(function () { return { token: nuovaSessione_(scriviPersona_(io, a.nuova)) } });
 }
 function soloSegreteria_(io) { if (io.ruolo !== 'admin') throw err_('not_admin') }
-function elenco_(io) { soloSegreteria_(io); return persone_(true).map(function (p) { return { email: p.email, name: p.nome, role: p.ruolo, centers: suoi_(p).map(function (c) { return c.id }) } }).sort(function (a, b) { return a.name < b.name ? -1 : 1 }) }
+function elenco_(io) { soloSegreteria_(io); return persone_(true).map(function (p) { return { email: p.email, name: p.nome, role: p.ruolo, notes: !!p.note, centers: suoi_(p).map(function (c) { return c.id }) } }).sort(function (a, b) { return a.name < b.name ? -1 : 1 }) }
 function salvaPersona_(io, a) {
   soloSegreteria_(io); var mail = String(a.email || '').trim().toLowerCase(), nome = String(a.name || '').trim().slice(0, 60);
   if (!/^\S+@\S+\.\S+$/.test(mail) || mail.length > 120 || !nome || RUOLI.indexOf(a.role) < 0) throw err_('richiesta');
   var ce = a.centers && centri_().map(function (c) { return c.id }).filter(function (c) { return a.centers.indexOf(c) >= 0 }); if (ce && !ce.length && a.role !== 'admin') throw err_('centri');
   if (mail === io.email && a.role !== 'admin') throw err_('self');
-  return conBlocco_(function () { if (!trova_(persone_(true), mail) || a.password) robusta_(a.password); scriviPersona_({ email: mail, nome: nome, ruolo: a.role, centri: ce }, a.password); return true });
+  return conBlocco_(function () { if (!trova_(persone_(true), mail) || a.password) robusta_(a.password); scriviPersona_({ email: mail, nome: nome, ruolo: a.role, centri: ce, note: a.notes === undefined ? undefined : a.notes === true }, a.password); return true });
 }
 function togliPersona_(io, a) {
   soloSegreteria_(io); if (a.email === io.email) throw err_('self');
@@ -236,7 +241,13 @@ function push_(io, a) {
     ops.forEach(function (o) {
       var k = String(o.kind), id = String(o.id), d = o.data === null || o.data === undefined ? '' : JSON.stringify(o.data);
       var i = dove[k + '|' + id], v = i === undefined ? null : R[i];
-      var puo = k === 'rep' ? !v || String(v[4]) === io.email || (d === '' && io.ruolo !== 'staff') : io.ruolo === 'admin' || (io.ruolo === 'lead' && (k === 'kid' || k === 'att' || k === 'day' || k === 'use')) || (k === 'att' && d !== '') || k === 'use';
+      // le note della scheda sono della segreteria e di chi è autorizzato. Dal responsabile senza permesso si salva il resto e la nota resta quella che c'è
+      // (una scheda ripristinata dopo l'eliminazione riprende la sua); dall'istruttore con il permesso si prende solo la nota
+      var c_e = !!v && String(v[2]) !== '', soloNota = k === 'kid' && d !== '' && io.ruolo === 'staff' && io.note && c_e;
+      if (k === 'kid' && d !== '' && io.ruolo === 'lead' && !io.note && (c_e || !v)) { var x = JSON.parse(d), n0 = c_e ? JSON.parse(v[2]).note : undefined; if (n0 === undefined) delete x.note; else x.note = n0; d = JSON.stringify(x) }
+      if (soloNota) { var y = JSON.parse(v[2]); y.note = String(JSON.parse(d).note || '').slice(0, 2000); d = JSON.stringify(y) }
+      // segnalazioni: le scrivono responsabile e istruttori; la segreteria può toglierle e annullare
+      var puo = k === 'rep' ? (v ? String(v[4]) === io.email || (d === '' && io.ruolo !== 'staff') : io.ruolo !== 'admin') : io.ruolo === 'admin' || soloNota || (io.ruolo === 'lead' && (k === 'kid' || k === 'att' || k === 'day' || k === 'use')) || (k === 'att' && d !== '') || k === 'use';
       if (TIPI.indexOf(k) < 0 || !/^[\w|.:@+-]{1,200}$/.test(id) || !/^[\w-]{8,60}$/.test(String(o.op)) || d.length > 45000 || !puo) { no.push(o.op); if (dove[k + '|' + id] !== undefined) fuori[dove[k + '|' + id]] = 1; return }
       if (v && (String(v[7]) === String(o.op) || C.get('op_' + o.op))) { fuori[i] = 1; return }
       var t = Math.min(Number(o.ts) || 0, ora + 5000), visto = v && Number(o.base || 0) >= Number(v[6]);
@@ -287,7 +298,7 @@ function pull_(io, a) {
     var ult = R.filter(function (r) { return Number(r[6]) > s - 150 }).map(rec_); recenti_(null, Math.max(0, s - 150), s, ult); C.put(del_('seq'), String(s), 21600);
   });
   var nomi = {}; persone_().forEach(function (p) { if (p.ruolo === 'admin' || p.centri.indexOf(CEN) >= 0) nomi[p.email] = p.nome });
-  return { now: Date.now(), seq: Number(s), records: l.sort(function (x, y) { return x.seq - y.seq }), names: nomi, me: { email: io.email, name: io.nome, role: io.ruolo }, centri: suoi_(io),
+  return { now: Date.now(), seq: Number(s), records: l.sort(function (x, y) { return x.seq - y.seq }), names: nomi, me: { email: io.email, name: io.nome, role: io.ruolo, notes: !!io.note }, centri: suoi_(io),
     sheet: io.ruolo !== 'staff' ? 'https://docs.google.com/spreadsheets/d/' + prop_(del_('foglio')) : '' };
 }
 

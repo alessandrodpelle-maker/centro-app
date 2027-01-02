@@ -186,7 +186,10 @@ export const DEMO = { sara: ['Sara', 'admin'], rita: ['Rita', 'lead', ['c1', 'c2
 const tutti = () => LS('elenco') || [{ id: 'c1', name: 'Zanè' }, { id: 'c2', name: 'Piovene' }], suoi = i => tutti().filter(c => !DEMO[i]?.[2] || DEMO[i][2].includes(c.id));
 export const demoCenters = i => suoi(i).map(c => c.name).join(' e ');
 // Il ruolo di prova sta in localStorage: cambiarlo non dipende dall'archivio dei dati.
-let demoId; const who = i => DEMO[i] ? { email: i, name: DEMO[i][0], role: DEMO[i][1] } : null;
+let demoId; const who = i => DEMO[i] ? { email: i, name: DEMO[i][0], role: DEMO[i][1], notes: (LS('prova-note') || []).includes(i) } : null;
+export const demoPeople = () => Object.keys(DEMO).map(i => ({ ...who(i), centers: DEMO[i][2] || [] }));
+// Segreteria: una persona può o non può scrivere le note dei bambini.
+export const setNotes = async (m, si) => { if (!st.demo) return rpc('set_member', { email: m.email, name: m.name, role: m.role, centers: m.centers, notes: si }); LS('prova-note', [...(LS('prova-note') || []).filter(x => x !== m.email), ...(si ? [m.email] : [])]) };
 const demoMe = () => { st.names = { prova: 'Sara' }; for (const k in DEMO) if (!DEMO[k][2] || DEMO[k][2].includes(st.c)) st.names[k] = DEMO[k][0]; if (rec.has('duty|paolo')) st.names.paolo = 'Paolo'; try { demoId = localStorage.getItem('centro-ruolo') ?? demoId } catch {} st.centri = suoi(demoId || 'sara'); return who(demoId) || (demoId === undefined && meta.me ? who(meta.me.email) || who('sara') : null) };
 export function demoAs(id, rows) {
   demoId = id || ''; try { localStorage.setItem('centro-ruolo', demoId) } catch {}
