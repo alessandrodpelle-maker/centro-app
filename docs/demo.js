@@ -20,5 +20,9 @@ export function demoRows(iso, c = 'c1') {
   days.forEach(d => T.forEach(([g, r, a, b], i) => rows.push(['use', d + '|prova' + i, { g, r, a, b }, 'prova'])));
   if (c === 'c2') rows.push(['rep', oggi + '|k1|prova1', { t: 'Stanco dopo la piscina, oggi ha dormito un po’.' }, 'rita'], ['rep', oggi + '|k3|prova2', { t: 'Ha litigato con Elia per il pallone, poi hanno fatto pace.' }, 'marta']);
   else rows.push(['rep', oggi + '|k4|prova1', { t: 'Caduto in cortile, piccolo graffio al ginocchio. Medicato, da dire ai genitori.' }, 'marta'], ['rep', oggi + '|k9|prova2', { t: 'Ha mangiato poco a pranzo.' }, 'rita'], ['rep', oggi + '|k2|prova3', { t: 'Ha litigato con Oscar per il pallone, poi hanno fatto pace.' }, 'rita']);
+  // un periodo finito, con due bambini che quest'anno non sono iscritti: "Anni precedenti", visibile solo alla segreteria
+  if (c === 'c1') { const A = new Date().getFullYear() - 1, gg = Array.from({ length: 12 }, (_, i) => iso(new Date(A, 6, 1 + i))).filter(d => ![0, 6].includes(new Date(d + 'T12:00').getDay()));
+    rows.push(['period', 'prova-v', { name: 'Estate ' + A + ', esempio', days: gg, a: gg[0], b: gg.at(-1), wd: [1, 2, 3, 4, 5], off: [], prova: 1 }]);
+    [['Montebello', 'Ivo', 9, 'g2'], ['Zuccherini', 'Lara', 7, 'g1']].forEach(([cog, nome, e, gr], i) => { rows.push(['kid', 'v' + i, { cog, nome, nas: A - e + '-05-0' + (i + 3), gr, con: [{ chi: 'Papà', tel: '333 555 019' + i, mail: '' }], del: [], all: '', far: '', note: '', ant: false, post: false, usc: false, nofoto: false, bk: { 'prova-v': Object.fromEntries(gg.map(d => [d, { c: 'G', l: 'm' }])) } }]); gg.forEach((d, j) => j % 4 && rows.push(['att', d + '|acc|v' + i, { p: 1 }, 'marta', +new Date(d + 'T08:10:00')])) }) }
   return rows;
 }

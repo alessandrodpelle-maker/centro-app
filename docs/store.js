@@ -15,8 +15,8 @@ const scegli = c => { try { sessionStorage.setItem(pre + '-attivo', c) } catch {
 export const cname = () => st.centri.find(c => c.id === st.c)?.name || '';
 // cambiare centro ricarica la pagina: nessuna richiesta in corso può finire nell'archivio sbagliato
 export const center = c => { if (c === st.c || !st.centri.some(x => x.id === c)) return; scegli(c); try { sessionStorage.setItem('centro-cambio', '1') } catch {} location.reload() };
-export const setCenter = async (id, name) => {
-  if (!st.demo) { st.centri = LS('elenco', await rpc('set_center', { ...(id && { id }), name })); return cb() }
+export const setCenter = async (id, name, from) => {
+  if (!st.demo) { st.centri = LS('elenco', await rpc('set_center', { ...(id && { id }), ...(from && { from }), name })); return cb() }
   const l = tutti(); if (l.some(c => c.id !== id && c.name.toLowerCase() === name.toLowerCase())) throw new Error('doppio');
   id ? l.find(c => c.id === id).name = name : l.push({ id: 'c' + (l.length + 1), name }); LS('elenco', l); demoMe(); cb();
 };
@@ -44,7 +44,7 @@ async function read() {
   const t = tx('readonly'), [rs, n, mk, mv] = await Promise.all([req(t.objectStore('rec').getAll()), req(t.objectStore('out').count()), req(t.objectStore('meta').getAllKeys()), req(t.objectStore('meta').getAll())]);
   rec.clear(); rs.forEach(r => rec.set(key(r.kind, r.id), r));
   meta = {}; mk.forEach((k, i) => meta[k] = mv[i]);
-  st.out = n; st.me = (st.demo ? demoMe() : meta.me || LS('io')) || null; if (!st.demo) { st.names = meta.names || {}; st.centri = LS('elenco') || []; attese(st.c, n) } st.last = meta.last || 0; st.sheet = meta.sheet; st.needLogin = !st.demo && !!st.me && !auth();
+  st.out = n; st.me = (st.demo ? demoMe() : meta.me || LS('io')) || null; if (!st.demo) { st.names = meta.names || {}; st.centri = LS('elenco') || []; attese(st.c, n) } st.last = meta.last || 0; st.sheet = meta.sheet; st.fogli = meta.fogli || null; st.needLogin = !st.demo && !!st.me && !auth();
 }
 export async function open(onChange) {
   cb = onChange;
@@ -84,6 +84,7 @@ class Net extends Error {}
 class Denied extends Error {}
 // Il foglio Google del centro risponde a un solo indirizzo. Testo semplice: così il browser non fa la richiesta preliminare, che Google rifiuta.
 async function http(f, a, t, c) {
+  if (st.demo) throw new Error('prova'); // dalla prova non parte mai niente: ciò che vi si importa resta su questo dispositivo
   let r, j; const x = new AbortController(), w = setTimeout(() => x.abort(), 45000);
   try { r = await fetch(cfg.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ f, a, t, c }), signal: x.signal }); j = await r.json().catch(() => null) }
   catch { throw new Net('rete') } finally { clearTimeout(w) }
@@ -98,8 +99,11 @@ export async function rpc(f, a, c = st.c) {
 }
 export const password = async (vecchia, nuova) => keep(await rpc('my_password', { vecchia, nuova }));
 
-async function merge(records, extra, sent) {
+// Elenco completo (il server lo manda quando cambia chi si può vedere): ciò che non c'è più va tolto dal dispositivo, tranne le modifiche ancora da inviare
+const togli = (R, O, records, via = () => {}) => { const si = new Set(records.map(r => key(r.kind, r.id))), g = O.getAllKeys(); g.onsuccess = () => { const out = new Set(g.result), q = R.getAllKeys(); q.onsuccess = () => { for (const k of q.result) if (!si.has(k) && !out.has(k)) { R.delete(k); via(k) } } } };
+async function merge(records, extra, sent, tutto) {
   const t = tx('readwrite'), R = t.objectStore('rec'), O = t.objectStore('out'), end = done(t);
+  if (tutto) togli(R, O, records, k => rec.delete(k));
   if (sent) for (const [k, op] of sent) { const g = O.get(k); g.onsuccess = () => { if (g.result && g.result.op === op) O.delete(k) } }
   for (const r of records) {
     const k = key(r.kind, r.id), g = O.get(k);
@@ -113,7 +117,7 @@ async function altro(c) {
   const d = await apri(c); d.onversionchange = () => d.close();
   try {
     const m = k => req(d.transaction('meta').objectStore('meta').get(k)); let since = await m('seq') || 0;
-    const salva = async (records, extra, sent = []) => { const t = d.transaction(['rec', 'out', 'meta'], 'readwrite'), R = t.objectStore('rec'), O = t.objectStore('out'), end = done(t);
+    const salva = async (records, extra, sent = [], tutto) => { const t = d.transaction(['rec', 'out', 'meta'], 'readwrite'), R = t.objectStore('rec'), O = t.objectStore('out'), end = done(t); if (tutto) togli(R, O, records);
       for (const [k, op] of sent) { const g = O.get(k); g.onsuccess = () => { if (g.result && g.result.op === op) O.delete(k) } }
       for (const r of records) { const k = key(r.kind, r.id), g = O.get(k); g.onsuccess = () => { if (!g.result) R.put(r, k) } }
       for (const k in extra) t.objectStore('meta').put(extra[k], k); await end };
@@ -121,7 +125,7 @@ async function altro(c) {
       const O = d.transaction('out').objectStore('out'), [ks, vs] = await Promise.all([req(O.getAllKeys(null, 200)), req(O.getAll(null, 200))]); if (!ks.length) break;
       const a = await rpc('push', { ops: vs }, c); st.rejected += a.rejected.length; if (a.rejected.length) since = 0; await salva(a.records, {}, ks.map((k, j) => [k, vs[j].op]));
     }
-    const p = await rpc('pull', { since }, c); await salva(p.records, { seq: p.seq, me: p.me, names: p.names, sheet: p.sheet || '', last: Date.now(), skew: p.now - Date.now() });
+    const p = await rpc('pull', { since, arc: await m('arc') || '' }, c); await salva(p.records, { seq: p.seq, arc: p.arc || '', me: p.me, names: p.names, sheet: p.sheet || '', fogli: p.fogli || null, last: Date.now(), skew: p.now - Date.now() }, [], p.tutto);
     attese(c, await req(d.transaction('out').objectStore('out').count())); if (chan) { const x = new BroadcastChannel(nomeDb(c)); x.postMessage(1); x.close() }
   } finally { d.close() }
 }
@@ -143,11 +147,11 @@ async function run() {
       await merge(a.records, { skew: a.now - Date.now() }, ks.map((k, j) => [k, vs[j].op])); novita = true; cb();
       if (a.rejected.length) meta.seq = 0; // riprende dal server ciò che è stato rifiutato
     }
-    const p = await rpc('pull', { since: meta.seq || 0 });
+    const p = await rpc('pull', { since: meta.seq || 0, arc: meta.arc || '' });
     const via = (LS('elenco') || []).filter(c => !p.centri.some(x => x.id === c.id)); st.centri = LS('elenco', p.centri); LS('io', p.me); for (const c of via) await svuota(c.id);
-    await merge(p.records, { seq: p.seq, me: p.me, names: p.names, sheet: p.sheet || '', last: Date.now(), skew: p.now - Date.now() });
-    st.me = p.me; st.names = p.names; st.sheet = p.sheet; st.last = meta.last; errori = 0;
-    const v = JSON.stringify([p.me, p.names, p.centri, p.sheet]); if (p.records.length || v !== visto || !st.online) novita = true; visto = v; st.online = true;
+    await merge(p.records, { seq: p.seq, arc: p.arc || '', me: p.me, names: p.names, sheet: p.sheet || '', fogli: p.fogli || null, last: Date.now(), skew: p.now - Date.now() }, null, p.tutto);
+    st.me = p.me; st.names = p.names; st.sheet = p.sheet; st.fogli = p.fogli || null; st.last = meta.last; errori = 0;
+    const v = JSON.stringify([p.me, p.names, p.centri, p.sheet, p.fogli]); if (p.records.length || p.tutto || v !== visto || !st.online) novita = true; visto = v; st.online = true;
     if (novita) { chan && chan.postMessage(1); cb() } const q = st.altri; await altri(); if (st.altri !== q) cb();
   } catch (e) {
     if (e.message === 'centro') return perso().catch(async x => { if (x.message === 'not_member') { await wipe(); st.removed = true; cb() } });
@@ -179,6 +183,13 @@ export async function wipe() {
   for (const c of new Set([st.c, 'c1', ...(LS('elenco') || (st.demo ? tutti() : [])).map(c => c.id), ...Object.keys(LS('attesa') || {})])) await svuota(c);
   for (const k of ['elenco', 'attesa', 'io', 'auth', 'attivo']) LS(k, null); try { sessionStorage.removeItem(pre + '-attivo') } catch {} visti.clear();
   rec.clear(); meta = {}; Object.assign(st, { me: null, names: {}, out: 0, altri: 0, centri: [], last: 0, needLogin: false }); chan && chan.postMessage(1);
+}
+// Solo nella prova: cancella dal dispositivo tutto ciò che contiene, in tutti i suoi centri. Alla riapertura tornano i bambini inventati.
+export async function ripristina() {
+  if (!st.demo) throw new Error('solo prova');
+  for (const c of new Set([st.c, 'c1', 'c2', ...tutti().map(c => c.id)])) await svuota(c);
+  for (const k of ['elenco', 'prova-note']) LS(k, null); if (!['c1', 'c2'].includes(st.c)) scegli('c1');
+  rec.clear(); chan && chan.postMessage(1); try { sessionStorage.setItem('centro-ripristino', '1') } catch {} location.reload();
 }
 export const logout = async () => { const t = auth(); await wipe(); if (t) http('logout', {}, t).catch(() => {}); cb() };
 // Prova: ingressi simulati, stessi dati per tutti. null = torna alla schermata d'ingresso.
