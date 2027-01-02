@@ -181,27 +181,35 @@ export async function login(email, password) {
 export async function wipe() {
   if (st.demo) { demoId = ''; try { localStorage.removeItem('centro-ruolo') } catch {} }
   for (const c of new Set([st.c, 'c1', ...(LS('elenco') || (st.demo ? tutti() : [])).map(c => c.id), ...Object.keys(LS('attesa') || {})])) await svuota(c);
-  for (const k of ['elenco', 'attesa', 'io', 'auth', 'attivo']) LS(k, null); try { sessionStorage.removeItem(pre + '-attivo') } catch {} visti.clear();
+  for (const k of ['elenco', 'attesa', 'io', 'auth', 'attivo', 'prova-note', 'prova-persone']) LS(k, null); try { sessionStorage.removeItem(pre + '-attivo') } catch {} visti.clear();
   rec.clear(); meta = {}; Object.assign(st, { me: null, names: {}, out: 0, altri: 0, centri: [], last: 0, needLogin: false }); chan && chan.postMessage(1);
 }
 // Solo nella prova: cancella dal dispositivo tutto ciò che contiene, in tutti i suoi centri. Alla riapertura tornano i bambini inventati.
 export async function ripristina() {
   if (!st.demo) throw new Error('solo prova');
   for (const c of new Set([st.c, 'c1', 'c2', ...tutti().map(c => c.id)])) await svuota(c);
-  for (const k of ['elenco', 'prova-note']) LS(k, null); if (!['c1', 'c2'].includes(st.c)) scegli('c1');
+  for (const k of ['elenco', 'prova-note', 'prova-persone']) LS(k, null); if (!['c1', 'c2'].includes(st.c)) scegli('c1');
   rec.clear(); chan && chan.postMessage(1); try { sessionStorage.setItem('centro-ripristino', '1') } catch {} location.reload();
 }
 export const logout = async () => { const t = auth(); await wipe(); if (t) http('logout', {}, t).catch(() => {}); cb() };
-// Prova: ingressi simulati, stessi dati per tutti. null = torna alla schermata d'ingresso.
-export const DEMO = { sara: ['Sara', 'admin'], rita: ['Rita', 'lead', ['c1', 'c2']], marta: ['Marta', 'staff', ['c1', 'c2']] };
-const tutti = () => LS('elenco') || [{ id: 'c1', name: 'Zanè' }, { id: 'c2', name: 'Piovene' }], suoi = i => tutti().filter(c => !DEMO[i]?.[2] || DEMO[i][2].includes(c.id));
+// Persone: nel centro vero le tiene Google; nella prova sono inventate e restano su questo dispositivo, come tutto il resto.
+const GENTE = [['sara', 'Sara', 'admin', [], '333 555 0201'], ['rita', 'Rita', 'lead', ['c1', 'c2'], '333 555 0202'], ['paolo', 'Paolo', 'lead', ['c2'], ''], ['marta', 'Marta', 'staff', ['c1', 'c2'], '333 555 0203']];
+const gente = () => LS('prova-persone') || GENTE.map(([email, name, role, centers, phone]) => ({ email, mail: email + '@example.com', name, role, centers, phone, notes: (LS('prova-note') || []).includes(email) }));
+const tutti = () => LS('elenco') || [{ id: 'c1', name: 'Zanè' }, { id: 'c2', name: 'Piovene' }], suoi = i => { const m = gente().find(m => m.email === i); return tutti().filter(c => !m || m.role === 'admin' || m.centers.includes(c.id)) };
 export const demoCenters = i => suoi(i).map(c => c.name).join(' e ');
+export const members = async () => st.demo ? gente() : rpc('list_members', {});
+export const demoPeople = () => gente();
+export async function setMember(m) {
+  if (!st.demo) return rpc('set_member', m);
+  const l = gente(), o = l.find(x => x.email === m.email || x.mail === m.email); if (!o && String(m.password || '').length < 8) throw new Error('corta'); if (o && o.email === st.me?.email && m.role !== 'admin') throw new Error('self');
+  const { password, ...d } = m; o ? Object.assign(o, d, { email: o.email }) : l.push(d); LS('prova-persone', l); st.me = demoMe(); cb();
+}
+export async function delMember(email) {
+  if (!st.demo) return rpc('del_member', { email }); if (email === st.me?.email) throw new Error('self'); LS('prova-persone', gente().filter(m => m.email !== email)); st.me = demoMe(); cb();
+}
 // Il ruolo di prova sta in localStorage: cambiarlo non dipende dall'archivio dei dati.
-let demoId; const who = i => DEMO[i] ? { email: i, name: DEMO[i][0], role: DEMO[i][1], notes: (LS('prova-note') || []).includes(i) } : null;
-export const demoPeople = () => Object.keys(DEMO).map(i => ({ ...who(i), centers: DEMO[i][2] || [] }));
-// Segreteria: una persona può o non può scrivere le note dei bambini.
-export const setNotes = async (m, si) => { if (!st.demo) return rpc('set_member', { email: m.email, name: m.name, role: m.role, centers: m.centers, notes: si }); LS('prova-note', [...(LS('prova-note') || []).filter(x => x !== m.email), ...(si ? [m.email] : [])]) };
-const demoMe = () => { st.names = { prova: 'Sara' }; for (const k in DEMO) if (!DEMO[k][2] || DEMO[k][2].includes(st.c)) st.names[k] = DEMO[k][0]; if (rec.has('duty|paolo')) st.names.paolo = 'Paolo'; try { demoId = localStorage.getItem('centro-ruolo') ?? demoId } catch {} st.centri = suoi(demoId || 'sara'); return who(demoId) || (demoId === undefined && meta.me ? who(meta.me.email) || who('sara') : null) };
+let demoId; const who = i => { const m = gente().find(m => m.email === i); return m ? { email: i, name: m.name, role: m.role, notes: m.role !== 'admin' && !!m.notes } : null };
+const demoMe = () => { st.names = { prova: 'Sara' }; for (const m of gente()) if (m.role === 'admin' || m.centers.includes(st.c)) st.names[m.email] = m.name; try { demoId = localStorage.getItem('centro-ruolo') ?? demoId } catch {} st.centri = suoi(demoId || 'sara'); return who(demoId) || (demoId === undefined && meta.me ? who(meta.me.email) || who('sara') : null) };
 export function demoAs(id, rows) {
   demoId = id || ''; try { localStorage.setItem('centro-ruolo', demoId) } catch {}
   if (id && !suoi(id).some(c => c.id === st.c)) { scegli(suoi(id)[0].id); try { sessionStorage.setItem('centro-cambio', '1') } catch {} location.reload(); return 'altrove' }

@@ -9,10 +9,10 @@
  */
 var DATI = '_dati', PERSONE = '_persone', STORICO = '_storico', FUSO = 'Europe/Rome';
 var T_DATI = ['tipo', 'id', 'dati', 'ora', 'autore', 'conflitto', 'seq', 'op'];
-var T_PERS = ['email', 'nome', 'ruolo', 'sale', 'impronta', 'uid', 'ver', 'centri', 'note'];
+var T_PERS = ['email', 'nome', 'ruolo', 'sale', 'impronta', 'uid', 'ver', 'centri', 'note', 'telefono'];
 // Più centri, ognuno con archivio, storico e foglio leggibile propri. CEN è il centro di cui ci si sta occupando:
 // lo decide doPost dopo aver controllato che la persona vi sia abilitata.
-var CEN = 'c1', CENTRI_INIZIALI = ['Zanè', 'Piovene'], SPAZI_INIZIALI = ['Palasport', 'Bocciodromo', 'Spalti', 'Parco giochi'];
+var CEN = 'c1', CENTRI_INIZIALI = ['Zanè', 'Piovene'], SPAZI_INIZIALI = { c1: ['Palasport', 'Bocciodromo', 'Spalti', 'Parco giochi'], c2: ['Palestrina', 'Cortile', 'Aula Studio', 'Mensa', 'Sala Accoglienza'] }; // gli spazi sono di ogni centro: gli altri partono senza
 function del_(k) { return CEN === 'c1' ? k : k + '_' + CEN }
 function centri_() { return JSON.parse(prop_('centri') || '[{"id":"c1","nome":"Centro"}]') }
 function salvaCentri_(l) { var t = JSON.stringify(l); PropertiesService.getScriptProperties().setProperty('centri', t); CacheService.getScriptCache().put('p_centri', t, 21600) }
@@ -28,12 +28,12 @@ function creaCentro_(id, nome, origine) {
       var f = da.insertSheet(del_(x[0])); f.getRange(1, 1, f.getMaxRows(), x[1].length).setNumberFormat('@'); f.getRange(1, 1, 1, x[1].length).setValues([x[1]]);
     });
     if (!P.getProperty(del_('foglio'))) P.setProperty(del_('foglio'), SpreadsheetApp.create('Centro ' + nome).getId());
-    if (origine) { // anagrafica di un altro centro: schede, visite, gruppi, spazi, istruttori dei gruppi. I bambini non sono iscritti a niente e restano tra gli "anni precedenti" finché la segreteria non li sceglie
-      CEN = origine; var l = righe_(DATI, 3).filter(function (r) { return r[2] !== '' && ['kid', 'med', 'group', 'room', 'duty'].indexOf(r[0]) >= 0 }); CEN = id;
+    if (origine) { // anagrafica di un altro centro: schede, visite, gruppi, istruttori dei gruppi; gli spazi no, ogni centro ha i suoi. I bambini non sono iscritti a niente e restano tra gli "anni precedenti" finché la segreteria non li sceglie
+      CEN = origine; var l = righe_(DATI, 3).filter(function (r) { return r[2] !== '' && ['kid', 'med', 'group', 'duty'].indexOf(r[0]) >= 0 }); CEN = id;
       l = l.map(function (r) { var d = JSON.parse(r[2]); if (r[0] === 'kid') { d.bk = {}; d.pre = 1 } return { op: casuale_(), kind: r[0], id: String(r[1]), data: d, ts: Date.now(), base: 1e9 } });
       for (var i = 0; i < l.length; i += 200) push_(io, { ops: l.slice(i, i + 200) });
     }
-    if (!righe_(DATI, 1).length) push_(io, { ops: SPAZI_INIZIALI.map(function (n, i) { return { op: casuale_(), kind: 'room', id: 'r' + (i + 1), data: { name: n, ord: i + 1 }, ts: Date.now(), base: 0 } }) });
+    if (SPAZI_INIZIALI[id] && !righe_(DATI, 1).length) push_(io, { ops: SPAZI_INIZIALI[id].map(function (n, i) { return { op: casuale_(), kind: 'room', id: 'r' + (i + 1), data: { name: n, ord: i + 1 }, ts: Date.now(), base: 0 } }) });
   } finally { CEN = ora }
 }
 var T_STOR = ['op', 'tipo', 'id', 'dati', 'ora', 'autore', 'applicata', 'conflitto'];
@@ -166,15 +166,15 @@ function righe_(n, col) { var f = foglio_(n), u = f.getLastRow(); return u < 2 ?
 // ---------- persone e accessi
 function persone_(fresco) {
   var C = CacheService.getScriptCache(), c = !fresco && C.get('persone'); if (c) return JSON.parse(c);
-  var l = righe_(PERSONE, 9).map(function (r, i) { return { riga: i + 2, email: String(r[0]), nome: String(r[1]), ruolo: String(r[2]), sale: String(r[3]), impronta: String(r[4]), uid: String(r[5]), ver: String(r[6]), centri: String(r[7]).split(',').filter(Boolean), note: String(r[8]) === '1' } }).filter(function (p) { return p.email });
+  var l = righe_(PERSONE, 10).map(function (r, i) { return { riga: i + 2, email: String(r[0]), nome: String(r[1]), ruolo: String(r[2]), sale: String(r[3]), impronta: String(r[4]), uid: String(r[5]), ver: String(r[6]), centri: String(r[7]).split(',').filter(Boolean), note: String(r[8]) === '1', tel: String(r[9] || '').replace(/^'/, '') } }).filter(function (p) { return p.email });
   C.put('persone', JSON.stringify(l), 600); return l;
 }
 function trova_(l, m) { return l.filter(function (p) { return p.email === m })[0] }
 function scriviPersona_(d, pw) {
-  var p = trova_(persone_(true), d.email), f = foglio_(PERSONE), n = p || { riga: f.getLastRow() + 1, email: d.email, uid: casuale_(), ver: '0', sale: '', impronta: '', centri: [], note: false };
-  n.nome = d.nome.replace(/^[=+@'-]+/, '') || '?'; n.ruolo = d.ruolo; if (d.note !== undefined) n.note = d.note; if (d.ruolo === 'admin') n.note = false; if (d.centri) n.centri = d.centri; else if (!n.centri.length) n.centri = d.ruolo === 'lead' ? centri_().map(function (c) { return c.id }) : ['c1']; // i responsabili partono abilitati a tutti i centri, la segreteria può toglierli
+  var p = trova_(persone_(true), d.email), f = foglio_(PERSONE), n = p || { riga: f.getLastRow() + 1, email: d.email, uid: casuale_(), ver: '0', sale: '', impronta: '', centri: [], note: false, tel: '' };
+  n.nome = d.nome.replace(/^[=+@'-]+/, '') || '?'; n.ruolo = d.ruolo; if (d.note !== undefined) n.note = d.note; if (d.tel !== undefined) n.tel = d.tel; if (d.ruolo === 'admin') n.note = false; if (d.centri) n.centri = d.centri; else if (!n.centri.length) n.centri = d.ruolo === 'lead' ? centri_().map(function (c) { return c.id }) : ['c1']; // i responsabili partono abilitati a tutti i centri, la segreteria può toglierli
   if (pw) { n.sale = casuale_(); n.impronta = impronta_(n.sale + pw); n.ver = String(Number(n.ver) + 1) }
-  posto_(f, n.riga); f.getRange(n.riga, 1, 1, 9).setNumberFormat('@').setValues([[n.email, n.nome, n.ruolo, n.sale, n.impronta, n.uid, n.ver, n.centri.join(','), n.note ? '1' : '']]);
+  posto_(f, n.riga); f.getRange(n.riga, 1, 1, 10).setNumberFormat('@').setValues([[n.email, n.nome, n.ruolo, n.sale, n.impronta, n.uid, n.ver, n.centri.join(','), n.note ? '1' : '', testo_(n.tel || '')]]);
   SpreadsheetApp.flush(); CacheService.getScriptCache().remove('persone'); return n; // prima si scrive davvero, altrimenti un telefono che legge ora rimette in memoria la password vecchia
 }
 function nuovaSessione_(p) {
@@ -202,13 +202,13 @@ function miaPassword_(io, a) {
   return conBlocco_(function () { return { token: nuovaSessione_(scriviPersona_(io, a.nuova)) } });
 }
 function soloSegreteria_(io) { if (io.ruolo !== 'admin') throw err_('not_admin') }
-function elenco_(io) { soloSegreteria_(io); return persone_(true).map(function (p) { return { email: p.email, name: p.nome, role: p.ruolo, notes: !!p.note, centers: suoi_(p).map(function (c) { return c.id }) } }).sort(function (a, b) { return a.name < b.name ? -1 : 1 }) }
+function elenco_(io) { soloSegreteria_(io); return persone_(true).map(function (p) { return { email: p.email, name: p.nome, role: p.ruolo, notes: !!p.note, phone: p.tel || '', centers: suoi_(p).map(function (c) { return c.id }) } }).sort(function (a, b) { return a.name < b.name ? -1 : 1 }) }
 function salvaPersona_(io, a) {
   soloSegreteria_(io); var mail = String(a.email || '').trim().toLowerCase(), nome = String(a.name || '').trim().slice(0, 60);
   if (!/^\S+@\S+\.\S+$/.test(mail) || mail.length > 120 || !nome || RUOLI.indexOf(a.role) < 0) throw err_('richiesta');
   var ce = a.centers && centri_().map(function (c) { return c.id }).filter(function (c) { return a.centers.indexOf(c) >= 0 }); if (ce && !ce.length && a.role !== 'admin') throw err_('centri');
   if (mail === io.email && a.role !== 'admin') throw err_('self');
-  return conBlocco_(function () { if (!trova_(persone_(true), mail) || a.password) robusta_(a.password); scriviPersona_({ email: mail, nome: nome, ruolo: a.role, centri: ce, note: a.notes === undefined ? undefined : a.notes === true }, a.password); return true });
+  return conBlocco_(function () { if (!trova_(persone_(true), mail) || a.password) robusta_(a.password); scriviPersona_({ email: mail, nome: nome, ruolo: a.role, centri: ce, note: a.notes === undefined ? undefined : a.notes === true, tel: a.phone === undefined ? undefined : String(a.phone || '').trim().slice(0, 30) }, a.password); return true });
 }
 function togliPersona_(io, a) {
   soloSegreteria_(io); if (a.email === io.email) throw err_('self');
@@ -361,8 +361,16 @@ function settimana_(gg, oggi) {
   var lun = function (d) { var x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() - (x.getUTCDay() + 6) % 7); return x.toISOString().slice(0, 10) };
   if (!gg.length) return []; var q = lun(gg.filter(function (d) { return d >= oggi })[0] || gg[gg.length - 1]); return gg.filter(function (d) { return lun(d) === q });
 }
+/** Piovene era partito con gli spazi di Zanè: una volta sola prende i suoi, se nessuno li ha rinominati o usati (i turni inventati della prova non contano). */
+function spaziPiovene_() {
+  var P = PropertiesService.getScriptProperties(); if (CEN !== 'c2' || P.getProperty('spaziC2')) return;
+  var R = righe_(DATI, 3), S = R.filter(function (r) { return r[0] === 'room' && r[2] !== '' }).map(function (r) { return [String(r[1]), JSON.parse(r[2]).name] }).sort();
+  var uguali = JSON.stringify(S) === JSON.stringify(SPAZI_INIZIALI.c1.map(function (n, i) { return ['r' + (i + 1), n] })), usati = R.some(function (r) { return r[0] === 'use' && r[2] !== '' && !/\|prova-/.test(r[1]) });
+  if (uguali && !usati) push_({ email: Session.getEffectiveUser().getEmail().toLowerCase(), ruolo: 'admin' }, { ops: SPAZI_INIZIALI.c2.map(function (n, i) { return { op: casuale_(), kind: 'room', id: 'r' + (i + 1), data: { name: n, ord: i + 1 }, ts: Date.now(), base: 1e9 } }) });
+  P.setProperty('spaziC2', '1');
+}
 function aggiornaCentro_(centro) {
-  var P = PropertiesService.getScriptProperties(); adesso = Utilities.formatDate(new Date(), FUSO, 'yyyy-MM-dd');
+  spaziPiovene_(); var P = PropertiesService.getScriptProperties(); adesso = Utilities.formatDate(new Date(), FUSO, 'yyyy-MM-dd');
   var uso = String(P.getProperty('usoFoglio') || '').split('|'), speso = uso[0] === adesso ? Number(uso[1]) : 0, inizio = Date.now();
   // un account gratuito ha 90 minuti al giorno per i lavori automatici: se se ne vanno, si riscrive più di rado
   if (speso > 35 * 6e4 && P.getProperty(del_('giornoFoglio')) === adesso && inizio - Number(P.getProperty(del_('ultimoFoglio')) || 0) < (speso > 60 * 6e4 ? 60 : 15) * 6e4) return;

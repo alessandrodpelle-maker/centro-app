@@ -2,7 +2,7 @@
 // Dati inventati per la modalità prova.
 export function demoRows(iso, c = 'c1') {
   // un centro nuovo parte vuoto, con due gruppi e gli spazi di partenza
-  const S = ['Palasport', 'Bocciodromo', 'Spalti', 'Parco giochi'].map((n, i) => ['room', 'r' + (i + 1), { name: n, ord: i + 1 }]), GG = [['group', 'g1', { name: 'Gruppo 1', ord: 1 }], ['group', 'g2', { name: 'Gruppo 2', ord: 2 }]];
+  const S = (c === 'c1' ? ['Palasport', 'Bocciodromo', 'Spalti', 'Parco giochi'] : c === 'c2' ? ['Palestrina', 'Cortile', 'Aula Studio', 'Mensa', 'Sala Accoglienza'] : []).map((n, i) => ['room', 'r' + (i + 1), { name: n, ord: i + 1 }]), GG = [['group', 'g1', { name: 'Gruppo 1', ord: 1 }], ['group', 'g2', { name: 'Gruppo 2', ord: 2 }]];
   if (c !== 'c1' && c !== 'c2') return [...GG, ...S];
   const day = n => { const d = new Date(); d.setDate(d.getDate() + n); return iso(d) };
   // dal lunedì di due settimane fa per otto settimane, dal lunedì al venerdì, con un giorno di festa la settimana prossima
