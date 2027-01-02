@@ -193,10 +193,27 @@ export async function ripristina() {
 }
 export const logout = async () => { const t = auth(); await wipe(); if (t) http('logout', {}, t).catch(() => {}); cb() };
 // Persone: nel centro vero le tiene Google; nella prova sono inventate e restano su questo dispositivo, come tutto il resto.
-const GENTE = [['sara', 'Sara', 'admin', [], '333 555 0201'], ['rita', 'Rita', 'lead', ['c1', 'c2'], '333 555 0202'], ['paolo', 'Paolo', 'lead', ['c2'], ''], ['marta', 'Marta', 'staff', ['c1', 'c2'], '333 555 0203']];
+const GENTE = [['sara', 'Sara\u00a0Montanari', 'admin', [], '333 555 0201'], ['rita', 'Rita\u00a0Belmonte', 'lead', ['c1', 'c2'], '333 555 0202'], ['paolo', 'Paolo\u00a0Vieri', 'lead', ['c2'], ''], ['marta', 'Marta\u00a0Sereni', 'staff', ['c1', 'c2'], '333 555 0203']];
 const gente = () => LS('prova-persone') || GENTE.map(([email, name, role, centers, phone]) => ({ email, mail: email + '@example.com', name, role, centers, phone, notes: (LS('prova-note') || []).includes(email) }));
 const tutti = () => LS('elenco') || [{ id: 'c1', name: 'Zanè' }, { id: 'c2', name: 'Piovene' }], suoi = i => { const m = gente().find(m => m.email === i); return tutti().filter(c => !m || m.role === 'admin' || m.centers.includes(c.id)) };
 export const demoCenters = i => suoi(i).map(c => c.name).join(' e ');
+// I dati di un altro centro, solo da leggere: restano in memoria finché la finestra è aperta. Nella prova vengono da questo dispositivo
+export async function altroCentro(c, righe) {
+  if (!st.demo) return (await rpc('pull', { since: 0 }, c)).records.filter(r => r.data);
+  const d = await apri(c), l = await req(d.transaction('rec').objectStore('rec').getAll()); d.close(); return (l.length ? l : righe.map(([kind, id, data]) => ({ kind, id, data }))).filter(r => r.data);
+}
+// Una sola riga in un altro centro (le assegnazioni degli istruttori): con Google va subito in rete, nella prova resta nel suo archivio qui
+export async function scriviAltro(c, kind, id, data, seq, righe) {
+  if (!st.demo) { const o = { op: uid(), kind, id, data, ts: Date.now() + (meta.skew || 0), base: seq }; return void await rpc('push', { ops: [o] }, c) }
+  const d = await apri(c), t = d.transaction('rec', 'readwrite'), R = t.objectStore('rec'), end = done(t), n = await req(R.count()), riga = (kind, id, data, by, ts) => R.put({ kind, id, data, by: by || 'sara', conflict: false, seq: 0, ts: ts || Date.now() }, key(kind, id));
+  if (!n) for (const r of righe) riga(...r); riga(kind, id, data, st.me.email); await end; d.close();
+}
+// Centro nuovo con l'anagrafica di un altro: scrive in ogni scheda copiata da quali campi arriva. Se non riesce, la scheda dice solo "Un altro centro"
+export async function provenienza(da, a, dice) {
+  if (st.demo || !a) return; const [v, n] = await Promise.all([da, a].map(async c => (await rpc('pull', { since: 0 }, c)).records)), L = v.filter(r => r.kind === 'period' && r.data).map(r => ({ id: r.id, ...r.data })), K = Object.fromEntries(v.filter(r => r.kind === 'kid' && r.data).map(r => [r.id, r.data]));
+  const ops = n.filter(r => r.kind === 'kid' && r.data?.pre && K[r.id]).map(r => ({ op: newId() + newId(), kind: 'kid', id: r.id, data: { ...r.data, da: dice(K[r.id], L) }, ts: Date.now(), base: r.seq })).filter(o => o.data.da.length);
+  for (let i = 0; i < ops.length; i += 200) await rpc('push', { ops: ops.slice(i, i + 200) }, a);
+}
 export const members = async () => st.demo ? gente() : rpc('list_members', {});
 export const demoPeople = () => gente();
 export async function setMember(m) {
