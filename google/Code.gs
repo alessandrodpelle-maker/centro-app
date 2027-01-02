@@ -30,7 +30,7 @@ function creaCentro_(id, nome, origine) {
     if (!P.getProperty(del_('foglio'))) P.setProperty(del_('foglio'), SpreadsheetApp.create('Centro ' + nome).getId());
     if (origine) { // anagrafica di un altro centro: schede, visite, gruppi, istruttori dei gruppi; gli spazi no, ogni centro ha i suoi. I bambini non sono iscritti a niente e restano tra gli "anni precedenti" finché la segreteria non li sceglie
       CEN = origine; var l = righe_(DATI, 3).filter(function (r) { return r[2] !== '' && ['kid', 'med', 'group', 'duty'].indexOf(r[0]) >= 0 }); CEN = id;
-      l = l.map(function (r) { var d = JSON.parse(r[2]); if (r[0] === 'kid') { d.bk = {}; d.pre = 1 } return { op: casuale_(), kind: r[0], id: String(r[1]), data: d, ts: Date.now(), base: 1e9 } });
+      l = l.map(function (r) { var d = JSON.parse(r[2]); if (r[0] === 'kid') { d.bk = {}; d.pre = 1 } if (r[0] === 'duty') delete d.x; return { op: casuale_(), kind: r[0], id: String(r[1]), data: d, ts: Date.now(), base: 1e9 } });
       for (var i = 0; i < l.length; i += 200) push_(io, { ops: l.slice(i, i + 200) });
     }
     if (SPAZI_INIZIALI[id] && !righe_(DATI, 1).length) push_(io, { ops: SPAZI_INIZIALI[id].map(function (n, i) { return { op: casuale_(), kind: 'room', id: 'r' + (i + 1), data: { name: n, ord: i + 1 }, ts: Date.now(), base: 0 } }) });
@@ -38,7 +38,7 @@ function creaCentro_(id, nome, origine) {
 }
 var T_STOR = ['op', 'tipo', 'id', 'dati', 'ora', 'autore', 'applicata', 'conflitto'];
 var RUOLI = ['admin', 'lead', 'staff'], TIPI = ['period', 'group', 'kid', 'att', 'day', 'med', 'rep', 'room', 'use', 'duty'];
-// room = spazio, use = turno di un gruppo in uno spazio (giorno|codice), duty = gruppo assegnato a una persona
+// room = spazio, use = turno di un gruppo in uno spazio (giorno|codice), duty = gruppi assegnati a una persona: f sempre, x[giorno] solo quel giorno
 // le note nella scheda (kid) le scrivono la segreteria e chi è autorizzato da lei, persona per persona
 // rep = segnalazione del giorno (giorno|bambino|codice): la scrivono responsabile e istruttori, ognuno cambia solo le sue, segreteria e responsabile le possono togliere
 // med = visita medica: la leggono tutti, la scrive solo la segreteria
@@ -67,26 +67,26 @@ function configura() {
 }
 
 // ---------- prova con dati inventati
-var PROVA = [['Abeti', 'Ginevra', 6, 'g1', 'G', 'm', 'P', 'Frutta secca'],
+var PROVA = [['Abeti', 'Ginevra', 6, 'g2', 'G', 'm', 'P', 'Frutta secca'],
   ['Abeti', 'Tobia', 4, 'g1', 'G', 'm', 'P', ''],
-  ['Brugnoli', 'Leandro', 7, 'g1', 'M', '', '', ''],
+  ['Brugnoli', 'Leandro', 7, 'g2', 'M', '', '', ''],
   ['Calzavento', 'Mia', 5, 'g1', 'M', 'm', '', 'Lattosio'],
   ['Dalcielo', 'Ettore', 8, 'g2', 'G', 'm', '', ''],
   ['Fiordalba', 'Nina', 3, 'g1', 'M', '', 'A', ''],
   ['Granelli', 'Oscar', 9, 'g2', 'M', '', '', 'Graminacee'],
-  ['Lunardelli', 'Zeno', 10, 'g2', 'G', 'm', '', ''],
+  ['Lunardelli', 'Zeno', 12, 'g3', 'G', 'm', '', ''],
   ['Nevaio', 'Samuele', 8, 'g2', 'M', 's', '', ''],
   ['Orsolini', 'Cloe', 5, 'g1', 'G', 'm', 'A', 'Uova'],
-  ['Rivabella', 'Dario', 10, 'g2', 'G', 's', 'P', ''],
-  ['Sorgente', 'Amelia', 6, 'g1', 'P', '', '', '']];
-var PROVA2 = [['Acquachiara', 'Bianca', 7, 'g1', 'G', 'm', '', ''],
+  ['Rivabella', 'Dario', 11, 'g3', 'G', 's', 'P', ''],
+  ['Sorgente', 'Amelia', 6, 'g2', 'P', '', '', '']];
+var PROVA2 = [['Acquachiara', 'Bianca', 7, 'g2', 'G', 'm', '', ''],
   ['Boscoverde', 'Pietro', 5, 'g1', 'M', '', 'A', 'Arachidi'],
   ['Cantaluna', 'Irene', 9, 'g2', 'G', 'm', '', ''],
   ['Erbavoglio', 'Nico', 8, 'g2', 'G', 's', 'P', ''],
   ['Fontanella', 'Teresa', 4, 'g1', 'M', 'm', '', ''],
   ['Montalto', 'Elia', 10, 'g2', 'G', 'm', '', 'Lattosio'],
-  ['Pratolino', 'Greta', 6, 'g1', 'P', '', '', ''],
-  ['Vallelunga', 'Bruno', 11, 'g2', 'M', '', '', '']];
+  ['Pratolino', 'Greta', 6, 'g2', 'P', '', '', ''],
+  ['Vallelunga', 'Bruno', 11, 'g3', 'M', '', '', '']];
 var ACCESSI_PROVA = [['sara@example.com', 'Sara', 'admin', ['c1', 'c2']], ['rita@example.com', 'Rita', 'lead', ['c1', 'c2']], ['paolo@example.com', 'Paolo', 'lead', ['c1', 'c2']], ['marta@example.com', 'Marta', 'staff', ['c1', 'c2']], ['luca@example.com', 'Luca', 'staff', ['c1']]];
 // note: caratteristiche del bambino, restano nella scheda; segnalazioni del primo giorno: bambino, autore, testo
 var NOTE_PROVA = { c1: { 2: 'Dislessico: leggere insieme le istruzioni dei giochi.', 4: 'Porta gli occhiali, toglierli prima dei giochi con la palla.', 7: 'A volte indisponente: meglio parlargli da solo.' }, c2: { 0: 'Dislessica: leggere insieme le istruzioni dei giochi.', 3: 'Timido, all’inizio va coinvolto nei giochi.' } };
@@ -104,7 +104,7 @@ function configuraProva() {
 function riempiProva_(PROVA) {
   var io = { email: 'sara@example.com', nome: 'Sara', ruolo: 'admin' }, giorni = [], ops = [], ora = Date.now(), agg = function (k, id, d) { ops.push({ op: casuale_(), kind: k, id: id, data: d, ts: ora, base: 1e9 }) };
   for (var n = 0; giorni.length < 20; n++) { var g = Utilities.formatDate(new Date(ora + n * 864e5), FUSO, 'yyyy-MM-dd'), s = new Date(g + 'T12:00:00Z').getUTCDay(); if (s && s < 6) giorni.push(g) }
-  agg('period', 'prova-p', { name: 'Periodo di prova', days: giorni, a: giorni[0], b: giorni[19], wd: [1, 2, 3, 4, 5], off: [] }); agg('group', 'prova-g1', { name: 'Infanzia', ord: 1 }); agg('group', 'prova-g2', { name: 'Primaria', ord: 2 });
+  agg('period', 'prova-p', { name: 'Periodo di prova', days: giorni, a: giorni[0], b: giorni[19], wd: [1, 2, 3, 4, 5], off: [] }); agg('group', 'prova-g1', { name: 'Infanzia', ord: 1 }); agg('group', 'prova-g2', { name: 'Primaria', ord: 2 }); agg('group', 'prova-g3', { name: 'Medie', ord: 3 });
   PROVA.forEach(function (r, i) {
     var bk = { 'prova-p': {} }; giorni.forEach(function (d) { bk['prova-p'][d] = { c: r[4], l: r[4] === 'P' ? '' : r[5] } });
     agg('kid', 'prova-k' + i, { cog: r[0], nome: r[1], nas: (Number(giorni[0].slice(0, 4)) - r[2]) + '-01-1' + (i % 9), gr: 'prova-' + r[3], con: [{ chi: 'Mamma', tel: '333 555 01' + (10 + i), mail: 'genitore' + i + '@example.com' }], del: i % 2 ? [] : [{ nome: 'Carla Esempio', rel: 'Nonna', tel: '333 555 01' + (30 + i) }], all: r[7], far: i === 4 ? 'Sciroppo di esempio, un cucchiaio dopo pranzo' : '', note: NOTE_PROVA[CEN][i] || '', ant: r[6] === 'A', post: r[6] === 'P', usc: r[2] > 9, nofoto: i === 5, bk: bk });
@@ -313,6 +313,11 @@ function passati_(P, K, oggi) {
   var in_ = function (k, p) { var b = (k.bk || {})[p.id] || {}; return Object.keys(b).some(function (d) { return b[d] && b[d].c }) }, x = {};
   K.forEach(function (k) { if (!vivi.some(function (p) { return in_(k, p) }) && (k.pre || finiti.some(function (p) { return in_(k, p) }))) x[k.id] = 1 }); return x;
 }
+/** Vero se quella persona segue il gruppo g quel giorno, in un turno che comincia alle ore a. Stessa regola della app (turno e fa in docs/app.js). */
+function turno_(d, giorno, g, a, pom) {
+  var x = d.x && d.x[giorno], f = x !== undefined ? x || {} : d.f || (d.g === 'acc' ? { a: 1 } : d.g ? { m: [d.g], p: [d.g] } : {});
+  return g === 'acc' ? !!f.a : a < '13:00' ? (f.m || []).indexOf(g) >= 0 : (f.p || []).indexOf(g) >= 0 || (f.p || []).indexOf('pom' + pom) >= 0;
+}
 /** L'elenco da non inviare, con la sua impronta: se cambia, i telefoni ricevono tutto da capo e tolgono ciò che non devono più avere. */
 function arc_(bloccato) {
   var C = CacheService.getScriptCache(), oggi = Utilities.formatDate(new Date(), FUSO, 'yyyy-MM-dd'), c = C.get(del_('arc')); c = c && JSON.parse(c); if (c && c.g === oggi) return c;
@@ -379,16 +384,16 @@ function aggiornaCentro_(centro) {
   // si legge con il blocco, si scrive senza: i telefoni non devono aspettare
   var righe = conBlocco_(function () { P.setProperty(del_('daRifare'), ''); return righe_(DATI, 8) });
   try {
-    var V = { period: [], group: [], kid: [] }, pres = {}, note = {}, vis = {}, segn = [], turni = [], capo = {}, stanza = {}, chi_ = {};
+    var V = { period: [], group: [], kid: [] }, pres = {}, past = {}, note = {}, vis = {}, segn = [], turni = [], capo = [], stanza = {}, chi_ = {};
     persone_(true).forEach(function (p) { chi_[p.email] = p.nome });
-    righe.forEach(function (r) { if (r[2] === '') return; var x = rec_(r); if (x.kind === 'att') pres[x.id] = x.data.p; else if (x.kind === 'day') note[x.id] = x.data.t; else if (x.kind === 'rep') segn.push({ d: x.id.split('|')[0], k: x.id.split('|')[1], ts: x.ts, chi: chi_[x.by] || x.by, t: x.data.t }); else if (x.kind === 'room') stanza[x.id] = x.data.name; else if (x.kind === 'duty') { if (chi_[x.id] && x.data.g) (capo[x.data.g] = capo[x.data.g] || []).push(chi_[x.id]) } else if (x.kind === 'use') turni.push({ d: x.id.slice(0, 10), u: x.data }); else if (x.kind === 'med') vis[x.id] = x.data; else { x.data.id = x.id; V[x.kind].push(x.data) } });
+    righe.forEach(function (r) { if (r[2] === '') return; var x = rec_(r); if (x.kind === 'att') { pres[x.id] = x.data.p; if (x.data.p && x.data.l) past[x.id] = x.data.l } else if (x.kind === 'day') note[x.id] = x.data.t; else if (x.kind === 'rep') segn.push({ d: x.id.split('|')[0], k: x.id.split('|')[1], ts: x.ts, chi: chi_[x.by] || x.by, t: x.data.t }); else if (x.kind === 'room') stanza[x.id] = x.data.name; else if (x.kind === 'duty') { if (chi_[x.id]) capo.push({ n: chi_[x.id], d: x.data }) } else if (x.kind === 'use') turni.push({ d: x.id.slice(0, 10), u: x.data }); else if (x.kind === 'med') vis[x.id] = x.data; else { x.data.id = x.id; V[x.kind].push(x.data) } });
     var oggi = Utilities.formatDate(new Date(), FUSO, 'yyyy-MM-dd'), pp = V.period.sort(function (a, b) { return a.days[0] < b.days[0] ? -1 : 1 });
     var per = pp.filter(function (p) { return p.days[p.days.length - 1] >= oggi })[0] || pp[pp.length - 1], gg = V.group.sort(function (a, b) { return a.ord - b.ord });
     V.kid.sort(function (a, b) { return (a.cog + ' ' + a.nome).localeCompare(b.cog + ' ' + b.nome) }); var nome = {}; gg.forEach(function (g) { nome[g.id] = g.name });
     var componi = function (per, K) {
     var MESI = ['GEN', 'FEB', 'MAR', 'APR', 'MAG', 'GIU', 'LUG', 'AGO', 'SET', 'OTT', 'NOV', 'DIC'], lungo = function (d) { return Number(d.slice(8)) + ' ' + MESI[Number(d.slice(5, 7)) - 1] };
     var unisci = function (l, c) { return l.filter(Boolean).join(c || ', ') }, giorni = per ? per.days : [], vista = settimana_(giorni, oggi);
-    var ap = function (k) { return [k.ant && 'A', k.post && 'P'].filter(Boolean).join(' / ') }, slot = function (k, d) { return ((k.bk || {})[per.id] || {})[d] || {} }, cibo = function (k, d) { var s = slot(k, d); return s.c && s.c !== 'P' && { m: 'MENSA', s: 'SACCO' }[s.l] || '' };
+    var ap = function (k) { return [k.ant && 'A', k.post && 'P'].filter(Boolean).join(' / ') }, slot = function (k, d) { return ((k.bk || {})[per.id] || {})[d] || {} }, cibo = function (k, d) { var s = slot(k, d), altro_ = past[d + '|pra|' + k.id]; if (altro_) return altro_ === 's' ? 'SACCO' : 'MENSA'; return s.c && s.c !== 'P' && { m: 'MENSA', s: 'SACCO' }[s.l] || '' };
     var pres_ = function (l) { return function (k, d) { return !!pres[d + '|' + l + '|' + k.id] } }, tavole = [], conta = function (l, f) { return l.filter(f).length };
     // I fogli di base sono quelli del file dei centri estivi: stesse sezioni, stesse colonne, stesso ordine, niente di più. Tutto il resto sta nei fogli in fondo.
     var SETT = ['DOM', 'LUN', 'MAR', 'MER', 'GIO', 'VEN', 'SAB'], gs = function (d) { return new Date(d + 'T12:00:00Z').getUTCDay() }, colonne = [1, 2, 3, 4, 5].concat([6, 0].filter(function (n) { return vista.some(function (d) { return gs(d) === n }) }));
@@ -433,7 +438,7 @@ function aggiornaCentro_(centro) {
     }
     nome.acc = 'Accoglienza';
     var tn = turni.filter(function (t) { return giorni.indexOf(t.d) >= 0 && stanza[t.u.r] && nome[t.u.g] }).sort(function (a, b) { return (a.d + a.u.a + stanza[a.u.r]) < (b.d + b.u.a + stanza[b.u.r]) ? -1 : 1 });
-    if (tn.length) altro('spazi', 'SPAZI', ['GIORNO', 'DALLE', 'ALLE', 'SPAZIO', 'GRUPPO', 'ISTRUTTORI'], tn.map(function (t) { return [lungo(t.d), t.u.a, t.u.b, stanza[t.u.r], nome[t.u.g], unisci(capo[t.u.g] || [])] }), { fisse: 0 });
+    if (tn.length) altro('spazi', 'SPAZI', ['GIORNO', 'DALLE', 'ALLE', 'SPAZIO', 'GRUPPO', 'ISTRUTTORI'], tn.map(function (t) { return [lungo(t.d), t.u.a, t.u.b, stanza[t.u.r], nome[t.u.g], unisci(capo.filter(function (c) { return turno_(c.d, t.d, t.u.g, t.u.a, pome[t.u.g]) }).map(function (c) { return c.n }))] }), { fisse: 0 });
     return tavole };
     // chi sta in ogni campo: iscritti e presenti di quei giorni; finché non è finito anche chi non è ancora stato iscritto a niente
     var tutte = P.getProperty(del_('giornoFoglio')) !== adesso, M = JSON.parse(P.getProperty(del_('campi')) || '{"l":{}}'), periodi = {}, giorniVivi = {}, qualcuno = {}, primaM = JSON.stringify(M), guaio;

@@ -194,3 +194,6 @@ dialog .db{padding-bottom:calc(14px + var(--kb,0px))}#app{padding-bottom:var(--k
 .amp{margin-top:30px;border-top:1px solid var(--line);padding:14px 0 6px}
 @media(min-width:620px){.ams{border:1px solid var(--line);border-radius:16px;padding:14px 16px}}
 @media(min-width:1000px){.amg{grid-template-columns:repeat(auto-fit,minmax(calc(270px*max(1,var(--z,1))),1fr))}}
+.tabs .mio{box-shadow:inset 0 0 0 2.500px var(--go)}.tag.o{background:var(--orabg);color:var(--ora)!important}.chip.mk{background:var(--orabg);color:var(--ora);margin:0 8px 6px 0}.chip.mk[aria-pressed=true]{background:var(--ora);color:var(--bg)}
+@media(min-width:1000px) and (pointer:fine){.tabs{flex-wrap:wrap}}
+.mt{border:0;padding:0;margin:0 0 10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(calc(130px*max(1,var(--z,1))),1fr));column-gap:12px}.mt[hidden]{display:none}.mt legend{font-weight:700;padding:0}.mt0{margin-top:0}
