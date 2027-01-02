@@ -239,8 +239,9 @@ function rec_(r) { return { kind: String(r[0]), id: String(r[1]), data: r[2] ===
 /** Riceve le modifiche di un telefono, anche fatte senza rete. Ripetere l'invio non crea doppioni. */
 function push_(io, a) {
   var ops = (a.ops || []).slice(0, 200);
+  if (ops.some(function (o) { return o.kind === 'period' })) ops.sort(function (x, y) { return (Number(x.ts) || 0) - (Number(y.ts) || 0) }); // chiudere o riaprire un campo vale solo per ciò che è stato fatto dopo
   return conBlocco_(function () {
-    var C = CacheService.getScriptCache(), noto = C.get(del_('seq')), f = foglio_(DATI), quante = Math.max(0, f.getLastRow() - 1), tutto = noto === null || !quante || ops.some(function (o) { return o.kind === 'kid' && !o.data });
+    var C = CacheService.getScriptCache(), noto = C.get(del_('seq')), f = foglio_(DATI), quante = Math.max(0, f.getLastRow() - 1), tutto = noto === null || !quante || ops.some(function (o) { return (o.kind === 'kid' && !o.data) || o.kind === 'period' });
     // finché la scrittura non è finita la memoria veloce non vale; se si interrompe, il prossimo rilegge tutto l'archivio
     var prec = C.get(del_('ult')); C.remove(del_('seq')); C.remove(del_('ult'));
     // di norma bastano tipo e codice di ogni riga, più le righe da cambiare per intero
@@ -248,7 +249,7 @@ function push_(io, a) {
     if (!tutto) { var cerca = {}, hit = []; ops.forEach(function (o) { cerca[o.kind + '|' + o.id] = 1 }); R.forEach(function (r, i) { if (cerca[r[0] + '|' + r[1]]) hit.push(i) }); if (hit.length > 30) R = righe_(DATI, 8), tutto = true; else hit.forEach(function (i) { R[i] = f.getRange(i + 2, 1, 1, 8).getValues()[0] }) }
     var dove = {}, seq = tutto ? 0 : Number(noto), ora = Date.now(), nuove = [], toccate = {}, storia = [], no = [], fuori = {}, via = [], prima = R.length, arc = io.ruolo === 'admin' || !io.ruolo ? { h: '', x: {} } : arc_(true), cambia = false, giorni_ = function (t) { return t === '' ? '' : JSON.stringify(JSON.parse(t).bk || {}) };
     R.forEach(function (r, i) { dove[r[0] + '|' + r[1]] = i; if (tutto) seq = Math.max(seq, Number(r[6])) }); var primaSeq = seq;
-    var scrivi = function (i) { if (i < prima) toccate[i] = 1 };
+    var scrivi = function (i) { if (i < prima) toccate[i] = 1 }, fermi = tutto ? chiusiDa_(R) : chiusi_(), archiviate = [];
     ops.forEach(function (o) {
       var k = String(o.kind), id = String(o.id), d = o.data === null || o.data === undefined ? '' : JSON.stringify(o.data);
       var i = dove[k + '|' + id], v = i === undefined ? null : R[i];
@@ -261,6 +262,14 @@ function push_(io, a) {
       var puo = k === 'rep' ? (v ? String(v[4]) === io.email || (d === '' && io.ruolo !== 'staff') : io.ruolo !== 'admin') : io.ruolo === 'admin' || soloNota || (io.ruolo === 'lead' && (k === 'kid' || k === 'att' || k === 'day' || k === 'use')) || (k === 'att' && d !== '') || k === 'use';
       if (TIPI.indexOf(k) < 0 || !/^[\w|.:@+-]{1,200}$/.test(id) || !/^[\w-]{8,60}$/.test(String(o.op)) || d.length > 45000 || !puo || (k === 'kid' && arc.x[id] === 1)) { no.push(o.op); if (dove[k + '|' + id] !== undefined) fuori[dove[k + '|' + id]] = 1; return }
       if (v && (String(v[7]) === String(o.op) || C.get('op_' + o.op))) { fuori[i] = 1; return }
+      // campo archiviato: presenze, note, segnalazioni, turni, iscrizioni e date non cambiano più, neanche se la modifica è stata fatta prima senza rete. Chi l'ha fatta viene avvisato
+      var fermo = ['att', 'day', 'rep', 'use'].indexOf(k) >= 0 ? fermi.g[id.slice(0, 10)] : k === 'period' && v && String(v[2]) !== '' && fermi.p[id] && !(d !== '' && Number((JSON.parse(d).arc || {}).ts) > Number(JSON.parse(v[2]).arc.ts)) ? fermi.p[id] : '';
+      if (fermo && !(d === '' && (!v || String(v[2]) === ''))) { no.push(o.op); archiviate.push({ op: String(o.op), n: fermo }); if (v) fuori[i] = 1; return }
+      if (k === 'kid' && d !== '') {
+        var nk = JSON.parse(d), vk = v && String(v[2]) !== '' ? JSON.parse(v[2]) : {}, tocca = '';
+        Object.keys(fermi.p).forEach(function (q) { var a = (nk.bk || {})[q], b = (vk.bk || {})[q]; if (giorniDi_(a) === giorniDi_(b)) return; tocca = fermi.p[q]; nk.bk = nk.bk || {}; if (b) nk.bk[q] = b; else delete nk.bk[q] });
+        if (tocca) { d = JSON.stringify(nk); archiviate.push({ op: String(o.op), n: tocca }) }
+      }
       var t = Math.min(Number(o.ts) || 0, ora + 5000), visto = v && Number(o.base || 0) >= Number(v[6]);
       // modifica fatta senza aver visto quella di un altro, con esito diverso
       var urto = !!v && !visto && String(v[4]) !== io.email && String(v[2]) !== d;
@@ -273,19 +282,28 @@ function push_(io, a) {
           via.push(id); // con la scheda spariscono presenze, note, visita e segnalazioni, anche quelle che chi elimina non ha ancora ricevuto
           for (var m = 0; m < R.length; m++) if (R[m][0] !== 'kid' && String(R[m][2]) !== '' && String(R[m][1]).split('|').indexOf(id) >= 0) { R[m] = [R[m][0], R[m][1], '', String(t), io.email, '', String(++seq), casuale_()]; scrivi(m) }
         }
+        if (k === 'period') fermi = chiusiDa_(R);
       } else if (urto) { v[5] = '1'; v[6] = String(++seq); scrivi(i) }
       C.put('op_' + o.op, '1', 21600); storia.push([String(o.op), k, id, d, String(t), io.email, vince ? '1' : '', urto ? '1' : '']); fuori[i] = 1;
     });
-    if (cambia) C.remove(del_('arc'));
+    if (cambia) { C.remove(del_('arc')); C.remove(del_('chiusi')) }
     Object.keys(toccate).forEach(function (i) { f.getRange(Number(i) + 2, 1, 1, 8).setValues([R[i]]) });
     nuove = R.slice(prima); if (nuove.length) posto_(f, R.length + 1); if (nuove.length) f.getRange(prima + 2, 1, nuove.length, 8).setNumberFormat('@').setValues(nuove);
     if (storia.length) { var s = foglio_(STORICO); posto_(s, s.getLastRow() + storia.length); s.getRange(s.getLastRow() + 1, 1, storia.length, 8).setNumberFormat('@').setValues(storia); if (s.getLastRow() > 20000) s.deleteRows(2, 5000); PropertiesService.getScriptProperties().setProperty(del_('daRifare'), '1') }
     if (via.length) dimentica_(via);
     var cambiate = Object.keys(toccate).map(function (i) { return R[i] }).concat(nuove).filter(function (r) { return Number(r[6]) > primaSeq }).map(rec_);
     SpreadsheetApp.flush(); recenti_(prec, primaSeq, seq, cambiate); C.put(del_('seq'), String(seq), 21600);
-    return { now: Date.now(), rejected: no, records: Object.keys(fuori).map(function (i) { return rec_(R[i]) }).filter(visibile_(arc)) };
+    return { now: Date.now(), rejected: no, archived: archiviate, records: Object.keys(fuori).map(function (i) { return rec_(R[i]) }).filter(visibile_(arc)) };
   });
 }
+/** Campi chiusi e archiviati dalla segreteria: p = nome per codice, g = nome per giorno, esclusi i giorni che appartengono anche a un campo aperto. */
+function chiuso_(p) { return !!p.arc && p.arc.s === 'chiuso' }
+function giorniDi_(b) { return Object.keys(b || {}).filter(function (d) { return b[d] && b[d].c }).sort().map(function (d) { return d + b[d].c + (b[d].l || '') }).join() }
+function chiusiDa_(R) {
+  var o = { p: {}, g: {} }, L = R.filter(function (r) { return r[0] === 'period' && r[2] !== undefined && String(r[2]) !== '' }).map(function (r) { var d = JSON.parse(r[2]); d.id = String(r[1]); return d });
+  L.filter(chiuso_).forEach(function (p) { o.p[p.id] = p.name; p.days.forEach(function (d) { o.g[d] = p.name }) }); L.forEach(function (p) { if (!chiuso_(p)) p.days.forEach(function (d) { delete o.g[d] }) }); return o;
+}
+function chiusi_() { var C = CacheService.getScriptCache(), c = C.get(del_('chiusi')); if (c) return JSON.parse(c); var o = chiusiDa_(righe_(DATI, 3)), t = JSON.stringify(o); if (t.length < 90000) C.put(del_('chiusi'), t, 21600); return o }
 /** Eliminata una scheda, i suoi dati non restano nello storico. */
 function dimentica_(ids) {
   var s = foglio_(STORICO), r = righe_(STORICO, 8); if (!r.length) return;
@@ -308,8 +326,8 @@ function novita_(da) {
  * Finché non comincia un periodo nuovo vale ancora l'ultimo finito, così le liste non si svuotano tra un periodo e l'altro. Stessa regola in docs/app.js (passati).
  */
 function passati_(P, K, oggi) {
-  var fine = function (p) { return p.days[p.days.length - 1] }, vivi = P.filter(function (p) { return fine(p) >= oggi }), finiti = P.filter(function (p) { return fine(p) < oggi }).sort(function (a, b) { return fine(a) < fine(b) ? 1 : -1 });
-  if (finiti.length && !vivi.some(function (p) { return p.days[0] <= oggi })) vivi.push(finiti[0]);
+  var fine = function (p) { return p.days[p.days.length - 1] }, vivi = P.filter(function (p) { return !chiuso_(p) && fine(p) >= oggi }), finiti = P.filter(function (p) { return chiuso_(p) || fine(p) < oggi }).sort(function (a, b) { return fine(a) < fine(b) ? 1 : -1 });
+  var ultimo = finiti.filter(function (p) { return !chiuso_(p) })[0]; if (ultimo && !vivi.some(function (p) { return p.days[0] <= oggi })) vivi.push(ultimo); // un campo archiviato lo vede solo la segreteria
   var in_ = function (k, p) { var b = (k.bk || {})[p.id] || {}; return Object.keys(b).some(function (d) { return b[d] && b[d].c }) }, x = {};
   K.forEach(function (k) { if (!vivi.some(function (p) { return in_(k, p) }) && (k.pre || finiti.some(function (p) { return in_(k, p) }))) x[k.id] = 1 }); return x;
 }
@@ -388,7 +406,7 @@ function aggiornaCentro_(centro) {
     persone_(true).forEach(function (p) { chi_[p.email] = p.nome });
     righe.forEach(function (r) { if (r[2] === '') return; var x = rec_(r); if (x.kind === 'att') { pres[x.id] = x.data.p; if (x.data.p && x.data.l) past[x.id] = x.data.l } else if (x.kind === 'day') note[x.id] = x.data.t; else if (x.kind === 'rep') segn.push({ d: x.id.split('|')[0], k: x.id.split('|')[1], ts: x.ts, chi: chi_[x.by] || x.by, t: x.data.t }); else if (x.kind === 'room') stanza[x.id] = x.data.name; else if (x.kind === 'duty') { if (chi_[x.id]) capo.push({ n: chi_[x.id], d: x.data }) } else if (x.kind === 'use') turni.push({ d: x.id.slice(0, 10), u: x.data }); else if (x.kind === 'med') vis[x.id] = x.data; else { x.data.id = x.id; V[x.kind].push(x.data) } });
     var oggi = Utilities.formatDate(new Date(), FUSO, 'yyyy-MM-dd'), pp = V.period.sort(function (a, b) { return a.days[0] < b.days[0] ? -1 : 1 });
-    var per = pp.filter(function (p) { return p.days[p.days.length - 1] >= oggi })[0] || pp[pp.length - 1], gg = V.group.sort(function (a, b) { return a.ord - b.ord });
+    var vp = pp.filter(function (p) { return !chiuso_(p) }), per = vp.filter(function (p) { return p.days[p.days.length - 1] >= oggi })[0] || vp[vp.length - 1] || pp[pp.length - 1], gg = V.group.sort(function (a, b) { return a.ord - b.ord });
     V.kid.sort(function (a, b) { return (a.cog + ' ' + a.nome).localeCompare(b.cog + ' ' + b.nome) }); var nome = {}; gg.forEach(function (g) { nome[g.id] = g.name });
     var componi = function (per, K) {
     var MESI = ['GEN', 'FEB', 'MAR', 'APR', 'MAG', 'GIU', 'LUG', 'AGO', 'SET', 'OTT', 'NOV', 'DIC'], lungo = function (d) { return Number(d.slice(8)) + ' ' + MESI[Number(d.slice(5, 7)) - 1] };
@@ -449,9 +467,9 @@ function aggiornaCentro_(centro) {
     righe.forEach(function (r) { if (r[0] !== 'att' && r[0] !== 'day' && r[0] !== 'rep') return; var d = String(r[1]).slice(0, 10), s = serie[d] = serie[d] || [0, 0]; s[0]++; s[1] = Math.max(s[1], Number(r[6])) });
     (per ? [per] : []).concat(pp.filter(function (p) { return p !== per })).forEach(function (p) {
       try {
-        var finito = p.days[p.days.length - 1] < oggi, K = V.kid.filter(function (k) { return iscr(k, p) || p.days.some(function (d) { return qualcuno[d + '|' + k.id] }) || (nuovi[k.id] && (!finito || k.pis)) });
+        var finito = chiuso_(p) || p.days[p.days.length - 1] < oggi, K = V.kid.filter(function (k) { return iscr(k, p) || p.days.some(function (d) { return qualcuno[d + '|' + k.id] }) || (nuovi[k.id] && (!finito || k.pis)) });
         if (finito && !M.l[p.id] && p !== per && !K.some(function (k) { return iscr(k, p) })) return;
-        var c = campo_(M, p, centro + ', ' + p.name, periodi, usato), h = finito && hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, JSON.stringify([FORMA, p.name, p.days, p.days.map(function (d) { return serie[d] || 0 }), V.kid.map(function (k) { return iscr(k, p) ? [k.id, k.bk[p.id]] : 0 }).filter(Boolean)]), Utilities.Charset.UTF_8)).slice(0, 16);
+        var c = campo_(M, p, centro + ', ' + p.name, periodi, usato), h = finito && hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, JSON.stringify([FORMA, p.name, p.arc ? [p.days, p.arc.s, p.arc.ts] : p.days, p.days.map(function (d) { return serie[d] || 0 }), V.kid.map(function (k) { return iscr(k, p) ? [k.id, k.bk[p.id]] : 0 }).filter(Boolean)]), Utilities.Charset.UTF_8)).slice(0, 16);
         if (finito && c.h === h) return;
         scriviTavole_(componi(p, K), p, tutte || finito, c); if (finito) c.h = h; else delete c.h;
       } catch (x) { guaio = x }

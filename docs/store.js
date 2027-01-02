@@ -123,7 +123,7 @@ async function altro(c) {
       for (const k in extra) t.objectStore('meta').put(extra[k], k); await end };
     for (let i = 0; i < 50; i++) {
       const O = d.transaction('out').objectStore('out'), [ks, vs] = await Promise.all([req(O.getAllKeys(null, 200)), req(O.getAll(null, 200))]); if (!ks.length) break;
-      const a = await rpc('push', { ops: vs }, c); st.rejected += a.rejected.length; if (a.rejected.length) since = 0; await salva(a.records, {}, ks.map((k, j) => [k, vs[j].op]));
+      const a = await rpc('push', { ops: vs }, c); st.rejected += a.rejected.length - annota(a, vs, new Map()); if (a.rejected.length) since = 0; await salva(a.records, {}, ks.map((k, j) => [k, vs[j].op]));
     }
     const p = await rpc('pull', { since, arc: await m('arc') || '' }, c); await salva(p.records, { seq: p.seq, arc: p.arc || '', me: p.me, names: p.names, sheet: p.sheet || '', fogli: p.fogli || null, last: Date.now(), skew: p.now - Date.now() }, [], p.tutto);
     attese(c, await req(d.transaction('out').objectStore('out').count())); if (chan) { const x = new BroadcastChannel(nomeDb(c)); x.postMessage(1); x.close() }
@@ -135,6 +135,11 @@ const svuota = async c => { const d = c === st.c ? (await ready(), db) : await a
 // la segreteria ha tolto l'accesso a questo centro: i suoi dati spariscono dal telefono e si passa a un altro
 async function perso() { await svuota(st.c); const l = await rpc('centri', {}); if (!l.length) throw new Denied('not_member'); LS('elenco', l); scegli(l[0].id); location.reload() }
 let errori = 0, visto = '';
+// Modifiche arrivate dopo che il campo era stato archiviato: non entrano, ma chi le ha fatte le ritrova scritte qui finché non tocca "Ho visto"
+const annota = (a, vs, R) => { const l = a.archived || []; if (!l.length) return 0; const nomeK = i => { const d = R.get(key('kid', i))?.data; return d ? d.cog + ' ' + d.nome : '' }, W = { att: 'Presenza', day: 'Nota del giorno', rep: 'Segnalazione', use: 'Turno in uno spazio', kid: 'Giorni di iscrizione', period: 'Date del campo' };
+  LS('perse', [...(LS('perse') || []), ...l.map(x => { const o = vs.find(v => v.op === x.op), p = o.id.split('|'), g = /^\d{4}-/.test(p[0]) ? p[0].split('-').reverse().join('/') : '', k = o.kind === 'kid' ? o.id : o.kind === 'att' ? p[2] : p[1]; return { n: x.n, x: [W[o.kind] + (o.kind === 'att' && !o.data?.p ? ' tolta' : ''), nomeK(k), g, o.kind === 'rep' || o.kind === 'day' ? o.data?.t && '“' + o.data.t + '”' : ''].filter(Boolean).join(', ') } })].slice(-200)); return l.filter(x => a.rejected.includes(x.op)).length };
+export const perse = via => via ? LS('perse', null) : LS('perse') || [];
+const fantasmi = async (a, vs) => { const l = (a.archived || []).map(x => vs.find(v => v.op === x.op)).filter(o => !a.records.some(r => r.kind === o.kind && r.id === o.id)).map(o => key(o.kind, o.id)).filter(k => !rec.get(k)?.seq); if (!l.length) return; const t = tx('readwrite'), e = done(t); for (const k of l) { rec.delete(k); t.objectStore('rec').delete(k) } await e };
 async function run() {
   if (st.demo || !st.me || st.needLogin) return;
   let novita = false;
@@ -143,8 +148,8 @@ async function run() {
       const t = tx('readonly').objectStore('out'), [ks, vs] = await Promise.all([req(t.getAllKeys(null, 200)), req(t.getAll(null, 200))]);
       if (!ks.length) break;
       const a = await rpc('push', { ops: vs });
-      st.rejected += a.rejected.length;
-      await merge(a.records, { skew: a.now - Date.now() }, ks.map((k, j) => [k, vs[j].op])); novita = true; cb();
+      st.rejected += a.rejected.length - annota(a, vs, rec);
+      await merge(a.records, { skew: a.now - Date.now() }, ks.map((k, j) => [k, vs[j].op])); await fantasmi(a, vs); novita = true; cb();
       if (a.rejected.length) meta.seq = 0; // riprende dal server ciò che è stato rifiutato
     }
     const p = await rpc('pull', { since: meta.seq || 0, arc: meta.arc || '' });
@@ -181,7 +186,7 @@ export async function login(email, password) {
 export async function wipe() {
   if (st.demo) { demoId = ''; try { localStorage.removeItem('centro-ruolo') } catch {} }
   for (const c of new Set([st.c, 'c1', ...(LS('elenco') || (st.demo ? tutti() : [])).map(c => c.id), ...Object.keys(LS('attesa') || {})])) await svuota(c);
-  for (const k of ['elenco', 'attesa', 'io', 'auth', 'attivo', 'prova-note', 'prova-persone']) LS(k, null); try { sessionStorage.removeItem(pre + '-attivo') } catch {} visti.clear();
+  for (const k of ['perse', 'elenco', 'attesa', 'io', 'auth', 'attivo', 'prova-note', 'prova-persone']) LS(k, null); try { sessionStorage.removeItem(pre + '-attivo') } catch {} visti.clear();
   rec.clear(); meta = {}; Object.assign(st, { me: null, names: {}, out: 0, altri: 0, centri: [], last: 0, needLogin: false }); chan && chan.postMessage(1);
 }
 // Solo nella prova: cancella dal dispositivo tutto ciò che contiene, in tutti i suoi centri. Alla riapertura tornano i bambini inventati.

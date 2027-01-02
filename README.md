@@ -1,4 +1,4 @@
-# Centro
+# Virtus Camp
 Web app installabile (Android, iPhone, computer) per le presenze di un piccolo centro estivo/invernale. Nessuna libreria e nessuna compilazione.
 
 - `docs/` sito statico, pubblicato con GitHub Pages (cartella /docs). `config.js` vuoto = modalità prova con dati inventati sul telefono.
